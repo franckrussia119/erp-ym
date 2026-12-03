@@ -1,0 +1,165 @@
+<%- include('../partials/header') %>
+
+<div class="row mb-4 align-items-center">
+  <div class="col-sm-6">
+    <h1 class="h3 text-slate-800"><i class="bi bi-book text-primary me-2"></i>Livre Journal Général</h1>
+    <p class="text-muted mb-0">Visualisez et filtrez l'historique complet des écritures comptables sous normes OHADA.</p>
+  </div>
+  <% if (userRole === 'ADMIN') { %>
+    <div class="col-sm-6 text-sm-end mt-3 mt-sm-0">
+      <form action="/accounting/setup" method="POST" class="d-inline">
+        <button type="submit" class="btn btn-outline-primary btn-sm rounded shadow-sm">
+          <i class="bi bi-gear-fill me-1"></i> Réinitialiser / Seeder Plan OHADA
+        </button>
+      </form>
+    </div>
+  <% } %>
+</div>
+
+<!-- Zone de Filtres -->
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form action="/accounting/journal" method="GET" class="row g-3">
+      <div class="col-md-2">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Code Journal</label>
+        <select name="journal" class="form-select form-select-sm">
+          <option value="">Tous les journaux</option>
+          <option value="VTE" <%= filters.journal === 'VTE' ? 'selected' : '' %>>VTE (Ventes)</option>
+          <option value="BNQ" <%= filters.journal === 'BNQ' ? 'selected' : '' %>>BNQ (Banque)</option>
+          <option value="CAI" <%= filters.journal === 'CAI' ? 'selected' : '' %>>CAI (Caisse)</option>
+          <option value="ACH" <%= filters.journal === 'ACH' ? 'selected' : '' %>>ACH (Achats / Charges)</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Compte de filtre</label>
+        <select name="compte_id" class="form-select form-select-sm">
+          <option value="">Tous les comptes</option>
+          <% comptes.forEach(c => { %>
+            <option value="<%= c.id %>" <%= String(filters.compte_id) === String(c.id) ? 'selected' : '' %>><%= c.code %> — <%= c.nom %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Date du</label>
+        <input type="date" name="date_from" value="<%= filters.date_from %>" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Au</label>
+        <input type="date" name="date_to" value="<%= filters.date_to %>" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Client</label>
+        <select name="client_id" class="form-select form-select-sm"><option value="">Tous les clients</option><% listeClients.forEach(c => { %><option value="<%= c.id %>" <%= String(filters.client_id) === String(c.id) ? 'selected' : '' %>><%= c.nom %></option><% }) %></select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Représentant</label>
+        <select name="representant_id" class="form-select form-select-sm"><option value="">Tous les représentants</option><% listeReps.forEach(r => { %><option value="<%= r.id %>" <%= String(filters.representant_id) === String(r.id) ? 'selected' : '' %>><%= r.nom %></option><% }) %></select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Dossier</label>
+        <input type="search" name="dossier" value="<%= filters.dossier %>" class="form-control form-control-sm" placeholder="N° de dossier">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label text-slate-600 fw-semibold" style="font-size: 0.85rem;">Employé</label>
+        <select name="personne_id" class="form-select form-select-sm"><option value="">Tous</option><% listeUsers.forEach(u => { %><option value="<%= u.id %>" <%= String(filters.personne_id) === String(u.id) ? 'selected' : '' %>><%= u.nom %></option><% }) %></select>
+      </div>
+      <div class="col-md-1 d-flex align-items-end justify-content-end gap-1">
+        <button type="submit" class="btn btn-primary btn-sm w-100 py-1.5" aria-label="Filtrer"><i class="bi bi-search"></i></button>
+        <a href="/accounting/journal" class="btn btn-light btn-sm py-1.5" title="Effacer les filtres"><i class="bi bi-x-lg"></i></a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Table du Livre Journal -->
+<div class="card border-0 shadow-sm text-start">
+  <div class="card-header bg-white py-3 border-bottom border-light">
+    <h5 class="mb-0 fw-bold font-sans text-dark" style="font-size: 1rem;">
+      <i class="bi bi-clock-history text-secondary me-2"></i>Registre des opérations à partie double
+    </h5>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
+        <thead class="table-light text-slate-700">
+          <tr>
+            <th class="ps-4">Date</th>
+            <th>Journal</th>
+            <th>Réf Pièce</th>
+            <th>N° Dossier</th>
+            <th>Client</th>
+            <th>Représentant</th>
+            <th>N° Compte</th>
+            <th>Intitulé du Compte</th>
+            <th>Description / Libellé</th>
+            <th class="text-end">Débit (FCFA)</th>
+            <th class="text-end">Crédit (FCFA)</th>
+            <th class="text-end pe-4">Solde Progressif</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (entries && entries.length > 0) { %>
+            <% entries.forEach(entry => { %>
+              <tr>
+                <td class="ps-4 text-nowrap"><%= new Date(entry.date).toLocaleDateString('fr-FR') %></td>
+                <td>
+                  <span class="badge <%= entry.journal === 'VTE' ? 'bg-primary-subtle text-primary' : entry.journal === 'BNQ' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' %> px-2 py-1" style="font-size: 0.75rem;">
+                    <%= entry.journal %>
+                  </span>
+                </td>
+                <td class="font-monospace text-muted text-nowrap small"><%= entry.piece_ref %></td>
+                <td class="text-nowrap"><% if (entry.dossier) { %><a href="/accounting/journal?dossier=<%= encodeURIComponent(entry.dossier.numero_ordre || entry.dossier.numero) %>" title="Toutes les écritures de ce dossier"><%= entry.dossier.numero_ordre || entry.dossier.numero %></a><% } else { %><span class="text-muted">—</span><% } %></td>
+                <td class="jr-tiers"><% if (entry.client_id) { %><a href="/accounting/journal?client_id=<%= entry.client_id %>" title="<%= entry.client %>"><%= entry.client %></a><% } else { %><span class="text-muted">—</span><% } %></td>
+                <td class="jr-tiers"><% if (entry.representant_id) { %><a href="/accounting/journal?representant_id=<%= entry.representant_id %>" title="<%= entry.representant %>"><%= entry.representant %></a><% } else { %><span class="text-muted">—</span><% } %></td>
+                <td class="fw-bold font-monospace"><%= entry.compte.code %></td>
+                <td class="text-slate-700"><%= entry.compte.nom %></td>
+                <td style="min-width:240px"><%= entry.libelle %><% if (entry.personne_id) { %><div class="small text-muted"><i class="bi bi-person me-1"></i><a href="/accounting/journal?personne_id=<%= entry.personne_id %>" class="text-muted"><%= entry.personne %></a></div><% } %></td>
+                <td class="text-end text-success font-monospace fw-semibold">
+                  <%= entry.debit > 0 ? Number(entry.debit).toLocaleString('fr-FR') : '—' %>
+                </td>
+                <td class="text-end text-danger font-monospace fw-semibold">
+                  <%= entry.credit > 0 ? Number(entry.credit).toLocaleString('fr-FR') : '—' %>
+                </td>
+                <td class="text-end pe-4 font-monospace fw-bold <%= entry.runningBalance >= 0 ? 'text-primary' : 'text-danger' %>">
+                  <%= Number(entry.runningBalance).toLocaleString('fr-FR') %> FCFA
+                </td>
+              </tr>
+            <% }) %>
+          <% } else { %>
+            <tr>
+              <td colspan="12" class="text-center text-muted py-5">
+                <i class="bi bi-file-earmark-bar-graph fs-2 text-slate-300 d-block mb-2"></i>
+                Aucune écriture comptable trouvée pour cette période ou ces filtres.
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+        <% if (entries && entries.length) { %>
+        <tfoot class="table-light"><tr><th colspan="9" class="ps-4">Total des écritures filtrées (<%= pagination.totalCount %>)</th><th class="text-end font-monospace"><%= Math.round(totaux.debit).toLocaleString('fr-FR') %></th><th class="text-end font-monospace"><%= Math.round(totaux.credit).toLocaleString('fr-FR') %></th><th class="text-end pe-4 font-monospace"><%= Math.round(totaux.debit - totaux.credit).toLocaleString('fr-FR') %> FCFA</th></tr></tfoot>
+        <% } %>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Pagination -->
+<% const filtresQs = Object.keys(filters).filter(k => filters[k]).map(k => k + '=' + encodeURIComponent(filters[k])).join('&'); %>
+<% if (pagination.totalPages > 1) { %>
+  <nav class="mt-4 d-flex justify-content-center">
+    <ul class="pagination pagination-sm">
+      <li class="page-item <%= pagination.page === 1 ? 'disabled' : '' %>">
+        <a class="page-link" href="?page=<%= pagination.page - 1 %>&<%= filtresQs %>">Précédent</a>
+      </li>
+      <% for (let i = 1; i <= pagination.totalPages; i++) { %>
+        <li class="page-item <%= pagination.page === i ? 'active' : '' %>">
+          <a class="page-link" href="?page=<%= i %>&<%= filtresQs %>"><%= i %></a>
+        </li>
+      <% } %>
+      <li class="page-item <%= pagination.page === pagination.totalPages ? 'disabled' : '' %>">
+        <a class="page-link" href="?page=<%= pagination.page + 1 %>&<%= filtresQs %>">Suivant</a>
+      </li>
+    </ul>
+  </nav>
+<% } %>
+
+<%- include('../partials/footer') %>

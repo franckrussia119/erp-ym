@@ -1,0 +1,151 @@
+<%- include('../partials/header') %>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-camera-fill"></i></span>
+  <div class="flex-grow-1">
+    <h1>Photo vers un dossier</h1>
+    <p class="mb-0">Photographiez un reçu ou une pièce : il est rangé dans le dossier choisi. Sans réseau, l'envoi se fait dès le retour de la connexion.</p>
+  </div>
+</div>
+
+<form class="ph-form" id="photoForm" data-dossiers='<%- JSON.stringify(dossiers.map(d => ({ id: d.id, n: d.numero || "Sans n°", c: d.client ? d.client.nom : "", bl: d.bl || "", e: stepOf(d.pipeline_status).label }))).replace(/</g, "\\u003c").replace(/'/g, "\\u0027") %>'>
+  <section class="ph-step">
+    <h2><span>1</span>Dossier</h2>
+    <div class="ph-picked" id="phPicked" hidden></div>
+    <div id="phSearchBox">
+      <input type="search" class="form-control" id="phSearch" placeholder="N° de dossier, client ou BL…" autocomplete="off" data-no-caps>
+      <div class="ph-results" id="phResults"></div>
+    </div>
+    <input type="hidden" name="dossier_id" id="phDossier" value="<%= pre || '' %>">
+  </section>
+
+  <section class="ph-step">
+    <h2><span>2</span>Type de pièce</h2>
+    <select name="category" id="phCat" class="form-select">
+      <% const ordre = ['RECU_PORT', 'QUITTANCE_DOUANE', 'BAE', 'BL', 'FAC', 'AUTRE']; const cats = [...categories].sort((a, b) => (ordre.indexOf(a.key) + 1 || 99) - (ordre.indexOf(b.key) + 1 || 99)); %>
+      <% cats.forEach(c => { %><option value="<%= c.key %>" <%= c.key === 'RECU_PORT' ? 'selected' : '' %>><%= c.label %></option><% }) %>
+    </select>
+  </section>
+
+  <section class="ph-step">
+    <h2><span>3</span>Photos</h2>
+    <div class="ph-shoot">
+      <label class="btn btn-primary btn-lg"><i class="bi bi-camera-fill me-2"></i>Prendre une photo<input type="file" accept="image/*" capture="environment" hidden id="phCam"></label>
+      <label class="btn btn-light"><i class="bi bi-images me-1"></i>Galerie ou PDF<input type="file" accept="image/*,.pdf" multiple hidden id="phGal"></label>
+    </div>
+    <div class="ph-thumbs" id="phThumbs"></div>
+    <label class="form-check mt-2" id="phMergeRow" hidden>
+      <input type="checkbox" class="form-check-input" id="phMerge" checked>
+      <span class="form-check-label">Regrouper les photos en un seul PDF (plusieurs pages d'une même pièce)</span>
+    </label>
+  </section>
+
+  <section class="ph-step">
+    <h2><span>4</span>Commentaire <small class="text-muted fw-normal">(facultatif)</small></h2>
+    <input type="text" name="comment" id="phComment" class="form-control" maxlength="200" placeholder="Ex. reçu de manutention, quittance n°…">
+  </section>
+
+  <div class="ph-send">
+    <button type="submit" class="btn btn-success btn-lg w-100" id="phSend" disabled><i class="bi bi-cloud-arrow-up-fill me-2"></i>Envoyer dans le dossier</button>
+  </div>
+</form>
+
+<script>
+(function () {
+  var form = document.getElementById('photoForm');
+  if (!form || form.__ready) return; form.__ready = true;
+  var all = []; try { all = JSON.parse(form.getAttribute('data-dossiers') || '[]'); } catch (e) {}
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var input = document.getElementById('phDossier'), search = document.getElementById('phSearch'), results = document.getElementById('phResults');
+  var picked = document.getElementById('phPicked'), box = document.getElementById('phSearchBox');
+  var thumbs = document.getElementById('phThumbs'), mergeRow = document.getElementById('phMergeRow'), merge = document.getElementById('phMerge');
+  var sendBtn = document.getElementById('phSend');
+  var files = []; // { blob, name, url, pdf }
+
+  var norm = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var renderResults = function () {
+    var q = norm(search.value.trim());
+    var list = all.filter(function (d) { return !q || norm(d.n + ' ' + d.c + ' ' + d.bl).indexOf(q) >= 0; }).slice(0, 12);
+    results.innerHTML = list.length ? list.map(function (d) {
+      return '<button type="button" data-id="' + d.id + '"><b>' + esc(d.n) + '</b><span>' + esc(d.c) + (d.bl ? ' · BL ' + esc(d.bl) : '') + '</span><small>' + esc(d.e) + '</small></button>';
+    }).join('') : '<div class="text-muted small p-2">Aucun dossier ouvert ne correspond.</div>';
+  };
+  var pick = function (id) {
+    var d = all.find(function (x) { return String(x.id) === String(id); });
+    if (!d) { input.value = ''; picked.hidden = true; box.hidden = false; renderResults(); check(); return; }
+    input.value = d.id;
+    picked.innerHTML = '<div><b>' + esc(d.n) + '</b><span>' + esc(d.c) + (d.bl ? ' · BL ' + esc(d.bl) : '') + '</span></div><button type="button" class="btn btn-light btn-sm">Changer</button>';
+    picked.hidden = false; box.hidden = true; check();
+  };
+  picked.addEventListener('click', function (e) { if (e.target.closest('button')) { input.value = ''; picked.hidden = true; box.hidden = false; search.focus(); check(); } });
+  results.addEventListener('click', function (e) { var b = e.target.closest('button[data-id]'); if (b) pick(b.dataset.id); });
+  search.addEventListener('input', renderResults);
+
+  var check = function () {
+    sendBtn.disabled = !input.value || !files.length;
+    var photos = files.filter(function (f) { return !f.pdf; }).length;
+    mergeRow.hidden = photos < 2;
+  };
+  var draw = function () {
+    thumbs.innerHTML = files.map(function (f, i) {
+      return '<figure>' + (f.pdf ? '<span class="ph-pdf"><i class="bi bi-file-earmark-pdf"></i></span>' : '<img src="' + f.url + '" alt="">') +
+        '<figcaption>' + (f.pdf ? esc(f.name) : 'Page ' + (files.slice(0, i + 1).filter(function (x) { return !x.pdf; }).length)) + '</figcaption>' +
+        '<button type="button" data-rm="' + i + '" aria-label="Retirer"><i class="bi bi-x-lg"></i></button></figure>';
+    }).join('');
+    check();
+  };
+  thumbs.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rm]'); if (!b) return;
+    var f = files.splice(parseInt(b.dataset.rm, 10), 1)[0]; if (f && f.url) URL.revokeObjectURL(f.url); draw();
+  });
+  var add = function (list) {
+    Array.prototype.forEach.call(list || [], function (file) {
+      if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) { files.push({ blob: file, name: file.name, pdf: true }); draw(); return; }
+      if (!/^image\//.test(file.type)) return;
+      window.ymCamera.compress(file).then(function (blob) {
+        files.push({ blob: blob, name: 'photo.jpg', url: URL.createObjectURL(blob) }); draw();
+      });
+    });
+  };
+  ['phCam', 'phGal'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener('change', function () { add(el.files); el.value = ''; });
+  });
+
+  pick(input.value);
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (sendBtn.disabled) return;
+    var id = input.value, cat = document.getElementById('phCat').value, comment = document.getElementById('phComment').value.trim();
+    var d = all.find(function (x) { return String(x.id) === String(id); }) || { n: id };
+    var stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    var photos = files.filter(function (f) { return !f.pdf; }), pdfs = files.filter(function (f) { return f.pdf; });
+    sendBtn.disabled = true; sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Préparation…';
+    var prepare = (photos.length > 1 && merge.checked)
+      ? window.ymCamera.toPdf(photos.map(function (f) { return f.blob; })).then(function (pdf) { return [{ blob: pdf, name: cat.toLowerCase() + '-' + stamp + '.pdf' }]; })
+      : Promise.resolve(photos.map(function (f, i) { return { blob: f.blob, name: cat.toLowerCase() + '-' + stamp + (photos.length > 1 ? '-' + (i + 1) : '') + '.jpg' }; }));
+    prepare.then(function (items) {
+      items = items.concat(pdfs.map(function (f) { return { blob: f.blob, name: f.name }; }));
+      return Promise.all(items.map(function (it) {
+        return window.ymOutbox.send({
+          url: '/dossiers/' + id + '/upload', method: 'POST',
+          form: [['category', cat], ['comment', comment || 'Photo depuis le téléphone'], ['pdf_file', it.blob, it.name]],
+          label: 'Pièce pour le dossier ' + d.n + ' (' + it.name + ')'
+        });
+      }));
+    }).then(function (res) {
+      var queued = res.filter(function (r) { return r.queued; }).length;
+      var failed = res.filter(function (r) { return !r.queued && !r.ok; });
+      if (failed.length) { showToast('Envoi refusé', failed[0].message || 'Erreur', null, 'err'); }
+      else if (queued) showToast('Gardé sur le téléphone', queued + ' pièce(s) seront envoyées au retour du réseau.', null, 'info');
+      else showToast('Pièce ajoutée', 'Rangée dans le dossier ' + d.n + '.', '/dossiers/' + id + '#documents', 'ok');
+      if (!failed.length) { files.forEach(function (f) { if (f.url) URL.revokeObjectURL(f.url); }); files = []; draw(); document.getElementById('phComment').value = ''; }
+    }).catch(function (err) {
+      showToast('Envoi impossible', (err && err.message) || 'Réessayez.', null, 'err');
+    }).then(function () {
+      sendBtn.innerHTML = '<i class="bi bi-cloud-arrow-up-fill me-2"></i>Envoyer dans le dossier'; check();
+    });
+  });
+})();
+</script>
+<%- include('../partials/footer') %>

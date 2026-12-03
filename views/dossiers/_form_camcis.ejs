@@ -1,0 +1,20 @@
+<% const isoToday = new Date().toISOString().slice(0, 10); %>
+<form action="/dossiers/<%= dossier.id %>/pipeline/approuver" method="POST" enctype="multipart/form-data" class="mb-3">
+  <div class="row g-2 mb-3 ops-form">
+    <div class="col-sm-6 col-lg-4"><label class="form-label">N° de déclaration CAMCIS <span class="text-danger">*</span></label><input name="camcis_numero" class="form-control form-control-sm" value="<%= dossier.camcis_numero || '' %>" required></div>
+    <div class="col-sm-6 col-lg-4"><label class="form-label">Date</label><input type="date" name="camcis_date" class="form-control form-control-sm" value="<%= dossier.camcis_date ? new Date(dossier.camcis_date).toISOString().slice(0,10) : isoToday %>"></div>
+    <div class="col-sm-6 col-lg-4"><label class="form-label">Droits liquidés (FCFA)</label><input name="camcis_liquidation" inputmode="decimal" class="form-control form-control-sm" value="<%= dossier.camcis_liquidation ?? '' %>"></div>
+    <div class="col-12"><label class="form-label">Circuit de contrôle <span class="text-danger">*</span></label>
+      <div class="circuit-pick">
+        <label class="cc-vert"><input type="radio" name="camcis_circuit" value="VERT" required <%= dossier.camcis_circuit === 'VERT' ? 'checked' : '' %>><span class="cdot"></span>Vert<small>Mainlevée sans visite</small></label>
+        <label class="cc-jaune"><input type="radio" name="camcis_circuit" value="JAUNE" <%= dossier.camcis_circuit === 'JAUNE' ? 'checked' : '' %>><span class="cdot"></span>Jaune<small>Contrôle documentaire</small></label>
+        <label class="cc-rouge"><input type="radio" name="camcis_circuit" value="ROUGE" <%= dossier.camcis_circuit === 'ROUGE' ? 'checked' : '' %>><span class="cdot"></span>Rouge<small>Visite physique</small></label>
+      </div>
+    </div>
+    <div class="col-sm-6"><label class="form-label">N° GN <span class="text-danger">*</span></label><input name="gn_numero" class="form-control form-control-sm font-monospace" value="<%= dossier.gn_numero || '' %>" required></div>
+    <div class="col-sm-6"><label class="form-label">N° DAU <span class="text-danger">*</span></label><input name="dau_numero" class="form-control form-control-sm font-monospace" value="<%= dossier.dau_numero || '' %>" required></div>
+    <%- include('_articles', { dossier }) %>
+    <div class="col-12"><label class="form-label">Déclaration CAMCIS (PDF ou photo) <span class="text-danger">*</span></label><input type="file" name="fichiers_camcis" class="form-control form-control-sm" accept=".pdf,image/*" multiple></div>
+  </div>
+  <button type="submit" class="btn btn-success px-4"><i class="bi bi-check-circle-fill me-1"></i>Déclaration validée sur CAMCIS</button>
+</form>

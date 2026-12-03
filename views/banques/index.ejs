@@ -1,0 +1,171 @@
+<%- include('../partials/header') %>
+<%
+  const d = (x) => new Date(x).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+  const actives = banques.filter(b => b.actif);
+  const ops = [
+    ['VERSEMENT_CLIENT', can.versement], ['VERS_CAISSE', can.transfert], ['DEPUIS_CAISSE', can.transfert],
+    ['PAIEMENT', can.saisie], ['FRAIS', can.saisie], ['VIREMENT_INTERNE', can.saisie], ['AUTRE_ENTREE', can.saisie],
+  ].filter(o => o[1]).map(o => o[0]);
+  const premier = ops.includes(ouvre) ? ouvre : ops[0];
+%>
+<div class="page-head">
+  <span class="ph-ico" style="background:#e0f2fe;color:#0369a1"><i class="bi bi-bank"></i></span>
+  <div class="flex-grow-1">
+    <h1>Banques</h1>
+    <p class="mb-0">Chaque banque a son compte comptable et son journal. Un versement de client, un retrait pour la caisse, un paiement fait par la banque : chaque franc a une entrée et une sortie reliées, rien ne compte deux fois.</p>
+  </div>
+  <div class="ph-actions">
+    <a class="btn btn-light btn-sm" href="/caisse"><i class="bi bi-safe2 me-1"></i>Caisse · <%= f(caisse) %> F</a>
+    <a class="btn btn-light btn-sm" href="/comptabilite?o=plan"><i class="bi bi-list-ol me-1"></i>Plan comptable</a>
+  </div>
+</div>
+
+<div class="cp-kpis">
+  <div><small>Total en banque</small><b><%= f(total) %> F</b> <span class="small text-muted"><%= actives.length %> banque(s)</span></div>
+  <div><small>Caisse</small><b><%= f(caisse) %> F</b></div>
+  <div style="<%= attente.length ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>Paiements à valider (PDG)</small><b><%= attente.length %></b> <span class="small text-muted"><%= f(attente.reduce((t, m) => t + m.montant, 0)) %> F</span></div>
+  <div style="<%= aExecuter.length ? 'border-color:#a7f3d0;background:#f0fdf4' : '' %>"><small>Validés, à exécuter</small><b><%= aExecuter.length %></b></div>
+</div>
+
+<div class="bq-grid">
+  <% actives.forEach(b => { %>
+    <a class="bq-card" href="/banques/<%= b.id %>">
+      <div class="bq-top"><span class="bq-ico"><i class="bi bi-bank2"></i></span><div><b><%= b.nom %></b><small><%= b.numero_compte ? 'N° ' + b.numero_compte : 'N° de compte à saisir' %></small></div></div>
+      <div class="bq-solde <%= b.solde < 0 ? 'neg' : '' %>"><%= f(b.solde) %> F</div>
+      <div class="bq-foot"><span class="font-monospace">Compte <%= b.compte_code || '—' %></span><span><%= b.nb %> opération(s)<%= b.attente ? ' · ' + b.attente + ' en attente' : '' %></span></div>
+      <% if (!b.solde_date && !b.solde_initial) { %><div class="bq-warn"><i class="bi bi-info-circle me-1"></i>Solde d'ouverture à saisir</div><% } %>
+    </a>
+  <% }) %>
+</div>
+
+<div class="row g-4 mt-1">
+  <div class="col-lg-5 order-lg-2">
+    <% if (ops.length) { %>
+    <div class="card bq-form" id="operation">
+      <div class="card-header"><i class="bi bi-plus-circle me-2"></i>Nouvelle opération</div>
+      <div class="card-body">
+        <div class="bq-natures">
+          <% ops.forEach(k => { const N = NATURES[k]; %>
+            <button type="button" class="bq-nat <%= k === premier ? 'on' : '' %> <%= N.sens === 'ENTREE' ? 'in' : 'out' %>" data-nat="<%= k %>"><i class="bi <%= N.icon %>"></i><span><%= N.label %></span></button>
+          <% }) %>
+        </div>
+        <form method="POST" action="/banques/operation" enctype="multipart/form-data" class="row g-2 mt-1" id="bqForm">
+          <input type="hidden" name="nature" value="<%= premier %>">
+          <p class="small text-muted mb-1 col-12" data-aide></p>
+          <div class="col-12"><label class="form-label small fw-semibold" data-lbl-banque>Banque</label>
+            <select name="banque_id" class="form-select" required><option value="">Choisir…</option><% actives.forEach(b => { %><option value="<%= b.id %>"><%= b.nom %> · <%= b.compte_code %> (<%= f(b.solde) %> F)</option><% }) %></select></div>
+          <div class="col-12" data-f="VIREMENT_INTERNE"><label class="form-label small fw-semibold">Vers la banque</label>
+            <select name="banque_dest" class="form-select"><option value="">Choisir…</option><% actives.forEach(b => { %><option value="<%= b.id %>"><%= b.nom %></option><% }) %></select></div>
+          <div class="col-12" data-f="VERSEMENT_CLIENT"><label class="form-label small fw-semibold">Facture réglée</label>
+            <select name="document_id" class="form-select" data-facture><option value="">Pas de facture (avance du client)</option><% impayees.forEach(x => { %><option value="<%= x.id %>" data-reste="<%= Math.round(x.reste) %>" data-client="<%= x.client_id %>"><%= x.numero %> · <%= x.client %> · reste <%= f(x.reste) %> F</option><% }) %></select></div>
+          <div class="col-12" data-f="VERSEMENT_CLIENT"><label class="form-label small fw-semibold">Client</label>
+            <select name="client_id" class="form-select"><option value="">—</option><% clients.forEach(c => { %><option value="<%= c.id %>"><%= c.nom %></option><% }) %></select></div>
+          <div class="col-12" data-f="VERSEMENT_CLIENT"><label class="form-label small fw-semibold">Comment le client a payé</label>
+            <select name="moyen" class="form-select"><option value="VERSEMENT">Versement d'espèces au guichet</option><option value="VIREMENT">Virement</option><option value="CHEQUE">Chèque</option></select></div>
+          <div class="col-12" data-f="PAIEMENT"><label class="form-label small fw-semibold">Payé à</label><input name="tiers" class="form-control" placeholder="Compagnie, fournisseur, administration…" maxlength="120"></div>
+          <div class="col-12" data-f="PAIEMENT FRAIS AUTRE_ENTREE VERSEMENT_CLIENT"><label class="form-label small fw-semibold" data-lbl-libelle>Objet</label><input name="libelle" class="form-control" maxlength="200"></div>
+          <div class="col-12" data-f="PAIEMENT AUTRE_ENTREE"><label class="form-label small fw-semibold">Dossier (facultatif)</label>
+            <select name="dossier_id" class="form-select"><option value="">Aucun</option><% dossiers.forEach(x => { %><option value="<%= x.id %>"><%= x.numero %> · <%= x.client ? x.client.nom : '' %></option><% }) %></select></div>
+          <div class="col-12" data-f="PAIEMENT FRAIS AUTRE_ENTREE"><label class="form-label small fw-semibold">Compte comptable</label>
+            <select name="compte" class="form-select font-monospace" data-compte><% comptes.forEach(c => { %><option value="<%= c.code %>"><%= c.code %> · <%= c.nom %></option><% }) %></select></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Montant (F)</label><input name="montant" class="form-control" inputmode="numeric" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Date</label><input type="date" name="date" class="form-control" value="<%= new Date().toISOString().slice(0,10) %>"></div>
+          <div class="col-12" data-f="VERSEMENT_CLIENT VERS_CAISSE DEPUIS_CAISSE FRAIS VIREMENT_INTERNE AUTRE_ENTREE"><label class="form-label small fw-semibold">N° de bordereau, chèque ou virement</label><input name="reference" class="form-control" maxlength="60"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Justificatif (bordereau, avis, photo)</label><input type="file" name="piece" class="form-control" accept="application/pdf,image/*"></div>
+          <p class="small mb-0 col-12" data-note></p>
+          <div class="col-12 d-grid"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i><span data-btn>Enregistrer</span></button></div>
+        </form>
+      </div>
+    </div>
+    <% } %>
+  </div>
+
+  <div class="col-lg-7">
+    <% const carte = (m) => { %>
+      <div class="os-card">
+        <span class="os-ico" style="background:#e0f2fe;color:#0369a1"><i class="bi <%= (NATURES[m.nature] || {}).icon || 'bi-bank' %>"></i></span>
+        <div class="os-main">
+          <b><%= m.tiers || (NATURES[m.nature] || {}).label %></b>
+          <span class="state-chip <%= m.etat === 'EN_ATTENTE' ? 'st-warn' : 'st-ok' %>"><%= ETATS_BQ[m.etat] %></span> <span class="small text-muted font-monospace"><%= m.numero %></span>
+          <p><%= m.libelle %></p>
+          <p class="small"><%= nomsBanques[m.banque_id] %> · compte <%= m.compte || '—' %> · le <%= d(m.created_at) %><% if (m.piece) { %> · <a href="<%= m.piece %>" target="_blank"><i class="bi bi-paperclip"></i>pièce</a><% } %><%= m.decide_par ? ' · validé par ' + m.decide_par : '' %></p>
+        </div>
+        <div class="text-end">
+          <div class="os-amt"><%= f(m.montant) %> F</div>
+          <% if (can.saisie || m.etat === 'EN_ATTENTE') { %><form method="POST" action="/banques/mvt/<%= m.id %>/annuler" onsubmit="return confirm('Annuler cette demande ?')"><button class="btn btn-link btn-sm text-danger">Annuler</button></form><% } %>
+        </div>
+        <% if (m.etat === 'EN_ATTENTE' && can.pdg) { %>
+          <div class="os-pdg">
+            <form method="POST" action="/banques/mvt/<%= m.id %>/decision" class="flex-fill d-flex"><input type="hidden" name="decision" value="valider"><button class="btn btn-success flex-fill"><i class="bi bi-check2-circle me-1"></i>Valider</button></form>
+            <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#rf<%= m.id %>">Refuser</button>
+          </div>
+          <form class="collapse w-100" id="rf<%= m.id %>" method="POST" action="/banques/mvt/<%= m.id %>/decision"><input type="hidden" name="decision" value="refuser">
+            <div class="d-flex gap-2"><input name="motif" class="form-control form-control-sm" placeholder="Motif du refus" required><button class="btn btn-danger btn-sm">Refuser</button></div></form>
+        <% } %>
+        <% if (m.etat === 'APPROUVE' && can.saisie) { %>
+          <form class="w-100 d-flex flex-wrap gap-2 mt-2" method="POST" action="/banques/mvt/<%= m.id %>/executer" enctype="multipart/form-data">
+            <input name="reference" class="form-control form-control-sm" style="flex:1 1 160px" placeholder="N° du virement ou du chèque" required>
+            <input type="date" name="date" class="form-control form-control-sm" style="flex:0 1 150px" value="<%= new Date().toISOString().slice(0,10) %>">
+            <input type="file" name="piece" class="form-control form-control-sm" style="flex:1 1 180px" accept="application/pdf,image/*">
+            <button class="btn btn-success btn-sm"><i class="bi bi-send-check me-1"></i>Exécuté</button>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+
+    <% if (attente.length) { %><h6 class="cp-h" id="a-valider"><i class="bi bi-hourglass-split text-warning me-1"></i>Paiements par la banque à valider par le PDG</h6><% attente.forEach(carte) %><% } %>
+    <% if (aExecuter.length) { %><h6 class="cp-h mt-3"><i class="bi bi-send me-1"></i>Validés, à exécuter à la banque</h6><% aExecuter.forEach(carte) %><% } %>
+
+    <h6 class="cp-h mt-3"><i class="bi bi-clock-history me-1"></i>Dernières opérations</h6>
+    <div class="card"><div class="table-responsive"><table class="table align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Banque</th><th>Opération</th><th class="text-end">Entrée</th><th class="text-end">Sortie</th></tr></thead>
+      <tbody>
+        <% if (!recents.length) { %><tr><td colspan="5" class="text-center text-muted py-4">Aucune opération pour l'instant.</td></tr><% } %>
+        <% recents.forEach(m => { %>
+          <tr class="<%= m.etat === 'REFUSE' ? 'text-muted text-decoration-line-through' : '' %>">
+            <td class="text-nowrap"><%= d(m.date) %></td>
+            <td><a href="/banques/<%= m.banque_id %>"><%= nomsBanques[m.banque_id] %></a></td>
+            <td><b><%= (NATURES[m.nature] || {}).label || m.nature %></b> · <%= m.libelle %><%= m.reference ? ' · n° ' + m.reference : '' %></td>
+            <td class="text-end text-success fw-semibold"><%= m.sens === 'ENTREE' ? f(m.montant) : '' %></td>
+            <td class="text-end text-danger fw-semibold"><%= m.sens === 'SORTIE' ? f(m.montant) : '' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table></div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var NAT = <%- JSON.stringify(Object.fromEntries(Object.entries(NATURES).map(([k, v]) => [k, { label: v.label, aide: v.aide, sens: v.sens }]))) %>;
+  var DEF = <%- JSON.stringify(compteDefaut) %>;
+  var NOTE = {
+    VERSEMENT_CLIENT: "Avec une facture : elle est réglée, et le versement entre dans le compte de cette banque. Sans facture : avance du client (compte client).",
+    VERS_CAISSE: "La banque baisse et la caisse monte du même montant, en une seule opération (virement de fonds 585).",
+    DEPUIS_CAISSE: "La caisse baisse et la banque monte du même montant (virement de fonds 585).",
+    PAIEMENT: "<%= can.pdg ? 'Votre paiement est validé tout de suite' : 'Le PDG valide ce paiement' %>, puis la comptabilité indique le n° du virement ou du chèque.",
+    FRAIS: "Passés tout de suite au compte de frais bancaires.",
+    VIREMENT_INTERNE: "Une sortie sur la première banque, une entrée sur la seconde, reliées.",
+    AUTRE_ENTREE: "Intérêts, remboursement, apport… choisissez le compte en face."
+  };
+  var form = document.getElementById('bqForm'); if (!form) return;
+  function show(nat) {
+    form.nature.value = nat;
+    document.querySelectorAll('.bq-nat').forEach(function (b) { b.classList.toggle('on', b.dataset.nat === nat); });
+    form.querySelectorAll('[data-f]').forEach(function (el) { var on = el.dataset.f.split(' ').indexOf(nat) >= 0; el.classList.toggle('d-none', !on); });
+    form.querySelector('[data-aide]').textContent = NAT[nat].aide;
+    form.querySelector('[data-note]').textContent = NOTE[nat] || '';
+    form.querySelector('[data-btn]').textContent = NAT[nat].label;
+    form.querySelector('[data-lbl-banque]').textContent = nat === 'VIREMENT_INTERNE' ? 'Depuis la banque' : NAT[nat].sens === 'ENTREE' ? 'Banque qui reçoit' : 'Banque qui paie';
+    form.querySelector('[data-lbl-libelle]').textContent = nat === 'VERSEMENT_CLIENT' ? 'Note (facultatif)' : 'Objet';
+    var c = form.querySelector('[data-compte]'); if (c) c.value = DEF[nat] || c.value;
+    form.tiers.required = nat === 'PAIEMENT'; form.libelle.required = nat === 'PAIEMENT'; form.banque_dest.required = nat === 'VIREMENT_INTERNE';
+  }
+  document.querySelectorAll('.bq-nat').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.nat); }); });
+  form.dossier_id.addEventListener('change', function () { var c = form.querySelector('[data-compte]'); if (c && form.nature.value === 'PAIEMENT') c.value = this.value ? DEF.DEBOURS : DEF.PAIEMENT; });
+  var fac = form.querySelector('[data-facture]');
+  fac.addEventListener('change', function () { var o = fac.selectedOptions[0]; if (o && o.dataset.reste) { form.montant.value = o.dataset.reste; form.client_id.value = o.dataset.client; } });
+  show(form.nature.value);
+})();
+</script>
+<%- include('../partials/footer') %>

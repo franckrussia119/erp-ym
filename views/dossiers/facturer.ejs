@@ -1,0 +1,107 @@
+<%- include('../partials/header') %>
+<%
+  const f = (n) => Math.round(n || 0).toLocaleString('fr-FR');
+  const ref = dossier.numero_ordre ? 'N° ' + dossier.numero_ordre : dossier.numero;
+  const finale = compte.couts.filter(c => c.facturePar === 'FINALE');
+  const droits = compte.couts.filter(c => c.facturePar === 'DROITS');
+%>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-receipt"></i></span>
+  <div class="flex-grow-1 min-w-0">
+    <h1>Préparer la facture · dossier <%= ref %></h1>
+    <p class="mb-0"><%= dossier.client ? dossier.client.nom : '' %> · Les coûts réels viennent du système et ne se modifient pas. Choisissez le montant facturé au client pour chaque dépense.</p>
+  </div>
+  <a class="btn btn-light" href="/dossiers/<%= dossier.id %>#compte"><i class="bi bi-arrow-left me-1"></i>Retour au dossier</a>
+</div>
+
+<% if (compte.enAttente.bons.length || compte.enAttente.avances.length || compte.enAttente.aPayer.length) { %>
+  <div class="alert alert-warning small">
+    <i class="bi bi-hourglass-split me-1"></i>Pas encore dans les dépenses :
+    <%= compte.enAttente.bons.map(b => b.numero + ' (' + f(b.montant) + ' F, bon réel à saisir)').concat(compte.enAttente.avances.map(a => a.numero + ' (' + f(a.montant) + ' F, visas en cours)')).concat(compte.enAttente.aPayer.map(a => a.numero + ' (' + f(a.montant) + ' F, à payer par la caisse)')).join(' · ') %>.
+  </div>
+<% } %>
+
+<form method="POST" action="/dossiers/<%= dossier.id %>/facture-auto" id="facForm" onsubmit="return confirm('Émettre la facture finale de ce dossier ?')">
+  <input type="hidden" name="c_mode" value="1">
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between"><span><i class="bi bi-list-check me-1"></i>Dépenses du dossier</span><span class="small text-muted">Décochez une dépense qui ne se facture pas</span></div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 fac-prep">
+        <thead><tr><th></th><th>Dépense</th><th>Origine</th><th class="text-end">Coût réel</th><th class="text-end" style="width:11rem">Montant facturé</th><th class="text-end">Écart</th></tr></thead>
+        <tbody>
+          <% if (!finale.length) { %><tr><td colspan="6" class="text-center text-muted py-4">Aucune dépense enregistrée sur ce dossier.</td></tr><% } %>
+          <% finale.forEach(c => { %>
+            <tr data-reel="<%= c.montant %>">
+              <td><input class="form-check-input" type="checkbox" name="c_on" value="<%= c.source %>" checked aria-label="Facturer cette dépense"><input type="hidden" name="c_src" value="<%= c.source %>"></td>
+              <td><input name="c_desc" class="form-control form-control-sm" value="<%= c.libelle %>" maxlength="200"></td>
+              <td class="small text-nowrap"><% if (c.lien) { %><a href="<%= c.lien %>" target="_blank"><%= c.origine %></a><% } else { %><%= c.origine %><% } %></td>
+              <td class="text-end text-nowrap fw-semibold"><%= f(c.montant) %> F</td>
+              <td><input name="c_mt" class="form-control form-control-sm text-end" inputmode="decimal" data-money value="<%= Math.round(c.montant) %>"></td>
+              <td class="text-end text-nowrap small" data-ecart>0 F</td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (droits.length) { %><div class="card-footer small text-muted"><i class="bi bi-info-circle me-1"></i>Droits de douane (<%= f(droits[0].montant) %> F) : déjà facturés en facture 1.</div><% } %>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-plus-square me-1"></i>Autres lignes facturées</span><button type="button" class="btn btn-sm btn-light" id="addX"><i class="bi bi-plus-lg me-1"></i>Ajouter une ligne</button></div>
+    <div class="card-body" id="xLines"><div class="small text-muted" id="xVide">Frais de dossier, prestation, transport… Ces lignes n'ont pas de coût réel.</div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="card h-100"><div class="card-body">
+        <label class="form-label fw-semibold">Honoraires de transit (HT, F)</label>
+        <input name="honoraires" class="form-control" inputmode="decimal" data-money id="hon" placeholder="0">
+        <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="tvaH" checked onchange="document.getElementById('tvaV').value=this.checked?'1':'0'; calc()"><label class="form-check-label" for="tvaH">TVA 19,25 % sur les honoraires</label></div>
+        <input type="hidden" name="tva_honoraires" id="tvaV" value="1">
+      </div></div>
+    </div>
+    <div class="col-md-6">
+      <div class="card h-100 fac-sum"><div class="card-body">
+        <div class="d-flex justify-content-between"><span>Coût réel des dépenses retenues</span><b id="tReel">0 F</b></div>
+        <div class="d-flex justify-content-between"><span>Facturé au client (HT)</span><b id="tHT">0 F</b></div>
+        <div class="d-flex justify-content-between"><span>Total TTC</span><b id="tTTC">0 F</b></div>
+        <hr class="my-2">
+        <div class="d-flex justify-content-between fs-5"><span>Différence (marge)</span><b id="tEcart">0 F</b></div>
+        <button class="btn btn-primary w-100 mt-3"><i class="bi bi-check2-circle me-1"></i>Émettre la facture finale</button>
+      </div></div>
+    </div>
+  </div>
+</form>
+
+<template id="xTpl">
+  <div class="d-flex gap-2 mb-2 x-line"><input name="x_desc" class="form-control form-control-sm" placeholder="Désignation" maxlength="200"><input name="x_mt" class="form-control form-control-sm text-end" style="max-width:10rem" inputmode="decimal" data-money placeholder="Montant"><button type="button" class="btn btn-sm btn-light" aria-label="Retirer"><i class="bi bi-x-lg"></i></button></div>
+</template>
+<script>
+  var fmt = function (n) { return Math.round(n).toLocaleString('fr-FR') + ' F'; };
+  var val = function (el) { return parseFloat(String(el.value || '').replace(/\s/g, '').replace(',', '.')) || 0; };
+  function calc() {
+    var reel = 0, ht = 0, ttc = 0;
+    document.querySelectorAll('.fac-prep tbody tr[data-reel]').forEach(function (tr) {
+      var on = tr.querySelector('[name=c_on]').checked, r = parseFloat(tr.dataset.reel), m = val(tr.querySelector('[name=c_mt]'));
+      tr.classList.toggle('text-muted', !on);
+      var e = tr.querySelector('[data-ecart]'); e.textContent = on ? (m - r > 0 ? '+' : '') + fmt(m - r) : '—';
+      e.className = 'text-end text-nowrap small ' + (!on ? '' : m - r < 0 ? 'text-danger' : m - r > 0 ? 'text-success' : '');
+      if (on) { reel += r; ht += m; ttc += m; }
+    });
+    document.querySelectorAll('[name=x_mt]').forEach(function (x) { ht += val(x); ttc += val(x); });
+    var h = val(document.getElementById('hon')); ht += h; ttc += document.getElementById('tvaH').checked ? h * 1.1925 : h;
+    document.getElementById('tReel').textContent = fmt(reel);
+    document.getElementById('tHT').textContent = fmt(ht);
+    document.getElementById('tTTC').textContent = fmt(ttc);
+    var e = document.getElementById('tEcart'); e.textContent = (ht - reel > 0 ? '+' : '') + fmt(ht - reel); e.className = ht - reel < 0 ? 'text-danger' : 'text-success';
+  }
+  document.getElementById('facForm').addEventListener('input', calc);
+  document.getElementById('facForm').addEventListener('change', calc);
+  document.getElementById('addX').addEventListener('click', function () {
+    var n = document.getElementById('xTpl').content.firstElementChild.cloneNode(true);
+    n.querySelector('button').addEventListener('click', function () { n.remove(); calc(); });
+    document.getElementById('xLines').appendChild(n); document.getElementById('xVide').hidden = true; n.querySelector('input').focus();
+  });
+  calc();
+</script>
+<%- include('../partials/footer') %>

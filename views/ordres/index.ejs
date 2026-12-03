@@ -1,0 +1,97 @@
+<%- include('../partials/header') %>
+<%
+  const f = (n) => Math.round(n || 0).toLocaleString('fr-FR');
+  const nom = (u) => u ? [u.prenom, u.nom].filter(Boolean).join(' ') : '—';
+  const dh = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) + ' à ' + new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+%>
+<div class="page-head">
+  <span class="ph-ico" style="background:#f3e8ff;color:#7c3aed"><i class="bi bi-person-badge-fill"></i></span>
+  <div class="flex-grow-1">
+    <h1>Sorties sur ordre du PDG</h1>
+    <p class="mb-0">Quand le PDG ordonne de remettre de l'argent de la caisse, l'agent payeur fait la demande ici. Le PDG seul la valide. La sortie est ensuite payée, inscrite au journal de caisse et au rapport X / Z, avec un reçu signé par le bénéficiaire.</p>
+  </div>
+  <div class="ph-actions">
+    <a class="btn btn-light btn-sm" href="/caisse"><i class="bi bi-safe2 me-1"></i>Caisse · <%= f(soldeCaisse) %> F</a>
+    <a class="btn btn-light btn-sm" href="/caisse/z" target="_blank"><i class="bi bi-printer me-1"></i>X / Z de caisse</a>
+  </div>
+</div>
+
+<div class="cp-kpis">
+  <div style="<%= aValider.length ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>À valider par le PDG</small><b><%= aValider.length %></b> <span class="small text-muted"><%= f(aValider.reduce((t, o) => t + o.montant, 0)) %> F</span></div>
+  <div style="<%= aPayer.length ? 'border-color:#a7f3d0;background:#f0fdf4' : '' %>"><small>Validés, à payer</small><b><%= aPayer.length %></b> <span class="small text-muted"><%= f(aPayer.reduce((t, o) => t + o.montant, 0)) %> F</span></div>
+  <div><small>Payés ce mois</small><b><%= f(totalMois) %> F</b></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <% const carte = (o) => { const e = ETATS[o.etat] || [o.etat, 'muted']; %>
+      <div class="os-card" id="ordre-<%= o.id %>">
+        <span class="os-ico"><i class="bi bi-person-badge"></i></span>
+        <div class="os-main">
+          <b><%= o.beneficiaire %><%= o.telephone ? ' · ' + o.telephone : '' %></b>
+          <span class="state-chip st-<%= e[1] %>"><%= e[0] %></span> <span class="small text-muted font-monospace"><%= o.numero %></span>
+          <p><b><%= o.motif %></b> · <%= o.description %></p>
+          <p class="small">Demandé par <%= nom(o.demandeur) %> le <%= dh(o.created_at) %> · <%= MODES[o.mode] || o.mode %><% if (o.piece) { %> · <a href="/caisse/ordres/<%= o.id %>/piece" target="_blank"><i class="bi bi-paperclip"></i>pièce</a><% } %></p>
+          <% if (o.decide_par) { %><p class="small"><%= o.etat === 'REFUSE' ? 'Refusé' : 'Validé' %> par <%= o.decide_par %> le <%= dh(o.decide_at) %><%= o.motif_refus ? ' · motif : ' + o.motif_refus : '' %></p><% } %>
+          <% if (o.paye_at) { %><p class="small">Payé par <%= o.paye_par %> le <%= dh(o.paye_at) %></p><% } %>
+        </div>
+        <div class="text-end">
+          <div class="os-amt"><%= f(o.montant) %> F</div>
+          <div class="os-acts justify-content-end mt-1">
+            <% if (o.etat === 'APPROUVE' && canPayer) { %>
+              <form method="POST" action="/caisse/ordres/<%= o.id %>/payer" onsubmit="return confirm('Payer <%= f(o.montant) %> F maintenant ?')"><input type="hidden" name="recu_papier"><button class="btn btn-success btn-sm rounded-pill"><i class="bi bi-cash me-1"></i>Payer</button></form>
+            <% } %>
+            <% if (o.etat === 'PAYE') { %><a class="btn btn-light btn-sm rounded-pill" href="/caisse/ordres/<%= o.id %>/recu" target="_blank"><i class="bi bi-printer me-1"></i>Reçu</a><% } %>
+            <% if (['EN_ATTENTE', 'APPROUVE'].includes(o.etat) && (o.demandeur_id === user.id || isPdg)) { %>
+              <form method="POST" action="/caisse/ordres/<%= o.id %>/annuler" onsubmit="return confirm('Annuler cette demande ?')"><button class="btn btn-link btn-sm text-danger">Annuler</button></form>
+            <% } %>
+          </div>
+        </div>
+        <% if (o.etat === 'EN_ATTENTE' && isPdg) { %>
+          <div class="os-pdg">
+            <form method="POST" action="/caisse/ordres/<%= o.id %>/decision" class="flex-fill d-flex"><input type="hidden" name="decision" value="valider"><button class="btn btn-success flex-fill"><i class="bi bi-check2-circle me-1"></i>Valider</button></form>
+            <button class="btn btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#refus-<%= o.id %>">Refuser</button>
+          </div>
+          <form class="collapse w-100" id="refus-<%= o.id %>" method="POST" action="/caisse/ordres/<%= o.id %>/decision">
+            <input type="hidden" name="decision" value="refuser">
+            <div class="d-flex gap-2"><input name="motif_refus" class="form-control form-control-sm" placeholder="Motif du refus" required><button class="btn btn-danger btn-sm">Refuser</button></div>
+          </form>
+        <% } %>
+      </div>
+    <% }; %>
+
+    <h6 class="fw-bold mb-2"><i class="bi bi-hourglass-split text-warning me-1"></i>À valider par le PDG</h6>
+    <% if (!aValider.length) { %><div class="small text-muted mb-3">Aucune demande en attente.</div><% } %>
+    <% aValider.forEach(carte) %>
+
+    <h6 class="fw-bold mb-2 mt-4"><i class="bi bi-cash-coin text-success me-1"></i>Validés, à payer</h6>
+    <% if (!aPayer.length) { %><div class="small text-muted mb-3">Rien à payer.</div><% } %>
+    <% aPayer.forEach(carte) %>
+
+    <details class="mt-4" <%= historique.length && !aValider.length && !aPayer.length ? 'open' : '' %>>
+      <summary class="fw-bold mb-2">Historique (<%= historique.length %>)</summary>
+      <% historique.forEach(carte) %>
+    </details>
+  </div>
+
+  <div class="col-lg-5">
+    <% if (canDemander) { %>
+      <form class="card" id="nouveau" method="POST" action="/caisse/ordres" enctype="multipart/form-data">
+        <div class="card-header fw-bold"><i class="bi bi-plus-circle me-1" style="color:#7c3aed"></i><%= isPdg ? 'Donner un ordre de sortie' : 'Demander une sortie sur ordre du PDG' %></div>
+        <div class="card-body row g-2">
+          <div class="col-12"><label class="form-label">Bénéficiaire <span class="text-danger">*</span></label><input name="beneficiaire" class="form-control" required placeholder="Nom de la personne qui reçoit l'argent"></div>
+          <div class="col-sm-6"><label class="form-label">Montant (F) <span class="text-danger">*</span></label><input name="montant" class="form-control" inputmode="decimal" data-money required></div>
+          <div class="col-sm-6"><label class="form-label">Téléphone</label><input name="telephone" class="form-control" inputmode="tel"></div>
+          <div class="col-sm-6"><label class="form-label">Motif</label><select name="motif" class="form-select"><% MOTIFS_ORDRE.forEach(m => { %><option><%= m %></option><% }) %></select></div>
+          <div class="col-sm-6"><label class="form-label">Mode</label><select name="mode" class="form-select"><% Object.entries(MODES).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select></div>
+          <div class="col-12"><label class="form-label">Description de la sortie <span class="text-danger">*</span></label><textarea name="description" class="form-control" rows="3" required minlength="5" placeholder="Ce que le PDG a ordonné, pour quoi, quand…"></textarea></div>
+          <div class="col-12"><label class="form-label">Pièce (ordre écrit, photo) facultatif</label><input type="file" name="piece" class="form-control form-control-sm" accept="image/*,.pdf" capture="environment"></div>
+          <div class="col-12 small text-muted"><i class="bi bi-shield-lock me-1"></i><%= isPdg ? 'Votre ordre est validé directement : la caisse est prévenue.' : 'Le PDG reçoit une alerte sur son téléphone et valide d\'un appui. Aucun paiement avant sa validation.' %></div>
+        </div>
+        <div class="card-footer text-end"><button class="btn btn-primary"><i class="bi bi-send me-1"></i><%= isPdg ? 'Donner l\'ordre' : 'Envoyer au PDG' %></button></div>
+      </form>
+    <% } %>
+    <div class="small text-muted mt-3"><i class="bi bi-journal-text me-1"></i>En comptabilité, la sortie passe au compte courant de la direction (462) ; la comptabilité peut la reclasser.</div>
+  </div>
+</div>
+<%- include('../partials/footer') %>

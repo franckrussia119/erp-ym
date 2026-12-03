@@ -1,0 +1,64 @@
+<%- include('../partials/header') %>
+<% const f = (n) => Math.round(n || 0).toLocaleString('fr-FR'); const nom = (u) => u ? [u.prenom, u.nom].filter(Boolean).join(' ') : '—'; %>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-hourglass-split"></i></span>
+  <div class="flex-grow-1">
+    <h1>En attente de validation</h1>
+    <p class="mb-0">Les bons et factures préparés avant la validation CAMCIS sont gardés ici. Dès que le service validation valide la déclaration d'un dossier, ils partent tout seuls : les bons aux visas puis à la caisse, les factures à l'approbation de la direction.</p>
+  </div>
+</div>
+
+<div class="att-steps">
+  <span class="on"><i class="bi bi-pencil-square me-1"></i>1. Préparé en avance</span><i class="bi bi-arrow-right"></i>
+  <span><i class="bi bi-patch-check me-1"></i>2. Validation CAMCIS</span><i class="bi bi-arrow-right"></i>
+  <span><i class="bi bi-pen me-1"></i>3. Visas / approbation direction</span><i class="bi bi-arrow-right"></i>
+  <span><i class="bi bi-cash-coin me-1"></i>4. Paiement</span>
+</div>
+
+<div class="cp-kpis">
+  <div><small>Dossiers en attente de validation</small><b><%= groupes.length %></b></div>
+  <div><small>Bons préparés</small><b><%= groupes.reduce((t, g) => t + g.bons.length, 0) %></b> <span class="small text-muted"><%= f(total) %> F</span></div>
+  <div><small>Factures préparées</small><b><%= groupes.reduce((t, g) => t + g.factures.length, 0) %></b></div>
+  <div style="<%= aApprouver.length ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>Factures à approuver (direction)</small><b><%= aApprouver.length %></b></div>
+</div>
+
+<% if (aApprouver.length) { %>
+  <div class="att-group" id="a-approuver">
+    <div class="att-group-head"><i class="bi bi-patch-check-fill text-warning"></i><b>Factures à approuver</b><span class="small text-muted">La validation CAMCIS est faite. Approuvée, la facture est émise et passe en comptabilité.</span></div>
+    <% aApprouver.forEach(d => { %>
+      <div class="att-row">
+        <span class="att-main"><b><a href="/facturation/<%= d.id %>"><%= d.numero %></a> · <%= d.client ? d.client.nom : '' %></b><small><%= d.dossier ? 'Dossier ' + d.dossier.numero : '' %> · préparée le <%= new Date(d.created_at).toLocaleDateString('fr-FR') %></small></span>
+        <span class="att-amt"><%= f(d.total_ttc) %> F</span>
+        <% if (canApprouver) { %><form method="POST" action="/facturation/<%= d.id %>/approuver" class="m-0"><button class="btn btn-sm btn-success rounded-pill"><i class="bi bi-check2 me-1"></i>Approuver et émettre</button></form><% } %>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+
+<% if (!groupes.length) { %>
+  <div class="empty-state py-5"><div class="es-ico"><i class="bi bi-check2-all"></i></div><b>Rien n'attend la validation CAMCIS</b><div class="small text-muted">Les bons et factures préparés en avance apparaîtront ici.</div></div>
+<% } %>
+<% groupes.forEach(g => { const d = g.dossier; %>
+  <div class="att-group">
+    <div class="att-group-head">
+      <i class="bi bi-folder2-open text-success"></i>
+      <a href="/dossiers/<%= d.id %>#avance" class="fw-bold"><%= dossierTitle(d) %></a>
+      <span class="small text-muted"><%= d.numero_ordre ? 'N° ' + d.numero_ordre + ' · ' : '' %>BL <%= d.bl || '—' %></span>
+      <% if (d.pipeline_status) { const st = stepOf(d.pipeline_status); %><span class="stage-pill step-c-<%= st.n %> ms-auto"><%= st.label %></span><% } %>
+    </div>
+    <% g.bons.forEach(b => { %>
+      <div class="att-row">
+        <span class="att-main"><b><a href="/bons/<%= b.id %>"><%= b.numero %></a> · <%= natureLabel(b) %><% if (b.urgent) { %> <span class="chip-urgent"><i class="bi bi-lightning-charge-fill"></i>URGENT</span><% } %></b><small><%= b.objet %> · <%= nom(b.demandeur) %> · le <%= new Date(b.created_at).toLocaleDateString('fr-FR') %></small></span>
+        <span class="att-amt"><%= f(b.montant_demande) %> F</span>
+        <% if (canLiberer) { %><form method="POST" action="/bons/<%= b.id %>/liberer" class="m-0" onsubmit="return confirm('Envoyer ce bon aux visas sans attendre la validation CAMCIS ?')"><button class="btn btn-sm btn-outline-primary rounded-pill"><i class="bi bi-unlock me-1"></i>Libérer</button></form><% } %>
+      </div>
+    <% }) %>
+    <% g.factures.forEach(x => { %>
+      <div class="att-row">
+        <span class="att-main"><b><a href="/facturation/<%= x.id %>"><%= x.numero %></a> · Facture préparée</b><small>Ira à l'approbation de la direction après la validation</small></span>
+        <span class="att-amt"><%= f(x.total_ttc) %> F</span>
+      </div>
+    <% }) %>
+  </div>
+<% }) %>
+<%- include('../partials/footer') %>

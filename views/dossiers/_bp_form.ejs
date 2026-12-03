@@ -1,0 +1,65 @@
+<form action="/bons/provisoir" method="POST" enctype="multipart/form-data" class="bp-form" data-lines-form>
+  <input type="hidden" name="dossier_id" value="<%= dossier.id %>">
+  <input type="hidden" name="items_json" value="[]" data-items-json>
+  <input type="hidden" name="montant_demande" value="0" data-total-input>
+  <%
+    const _nat = (typeof NATURES_BON !== 'undefined' ? NATURES_BON : []);
+    const _def = user.role === 'acconage' ? 'ACCONAGE' : user.role === 'enlevement' ? 'ENLEVEMENT' : user.role === 'guce' ? 'GUCE' : 'AUTRE';
+    const _held = typeof camcisOk !== 'undefined' && !camcisOk;
+  %>
+  <% if (_nat.length) { %>
+    <label class="form-label">Type de bon <span class="text-danger">*</span></label>
+    <div class="seg-pick nature-pick mb-2">
+      <% _nat.forEach(n => { %>
+        <label><input type="radio" name="nature" value="<%= n.key %>" <%= n.key === _def ? 'checked' : '' %> data-lignes="<%= JSON.stringify(n.lignes) %>"><span><i class="bi <%= n.icon %>"></i><%= n.court %></span></label>
+      <% }) %>
+    </div>
+    <div class="nature-sugg mb-2" data-sugg></div>
+    <% if (_held) { %>
+      <div class="held-note mb-2" data-held-note><i class="bi bi-hourglass-split"></i><span>La déclaration CAMCIS n'est pas encore validée : ce bon sera <b>préparé et gardé</b>, puis partira seul aux visas à la validation. Seuls les frais GUCE partent tout de suite.</span></div>
+    <% } %>
+  <% } %>
+  <div class="row g-2 ops-form mb-2">
+    <div class="col-md-7"><label class="form-label">Objet <span class="text-danger">*</span></label><input type="text" name="objet" class="form-control form-control-sm" placeholder="ex. Frais d'acconage et manutention" required></div>
+    <div class="col-md-5"><%- include('../partials/_urgence') %></div>
+    <div class="col-12"><label class="form-label">Proforma ou devis (PDF, facultatif)</label><input type="file" name="pdf_file" class="form-control form-control-sm" accept=".pdf"></div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-1 lines-table">
+      <thead><tr><th>Désignation</th><th class="text-end" style="width:9.5rem">Montant (F)</th><th style="width:2.5rem"></th></tr></thead>
+      <tbody>
+        <tr data-line><td><input class="form-control form-control-sm" data-des placeholder="ex. Manutention" required></td><td><input type="number" min="0" class="form-control form-control-sm text-end" data-amt required></td><td><button type="button" class="btn btn-sm btn-link text-danger p-0" data-del aria-label="Supprimer la ligne"><i class="bi bi-trash"></i></button></td></tr>
+      </tbody>
+      <tfoot><tr class="fw-bold"><td class="text-end">Total</td><td class="text-end"><span data-total>0</span> F</td><td></td></tr></tfoot>
+    </table>
+  </div>
+  <div class="d-flex justify-content-between align-items-center">
+    <button type="button" class="btn btn-light btn-sm" data-add><i class="bi bi-plus-lg me-1"></i>Ajouter une ligne</button>
+    <button type="submit" class="btn btn-success btn-sm px-3"><i class="bi bi-send me-1"></i>Émettre le bon provisoire</button>
+  </div>
+</form>
+<script>
+  (function () {
+    var f = document.currentScript.previousElementSibling;
+    var box = f.querySelector('[data-sugg]'); if (!box) return;
+    var note = f.querySelector('[data-held-note]');
+    function render() {
+      var r = f.querySelector('[name=nature]:checked'); if (!r) return;
+      var l = []; try { l = JSON.parse(r.getAttribute('data-lignes') || '[]'); } catch (e) {}
+      box.innerHTML = l.length ? '<span class="small text-muted me-1">Lignes courantes :</span>' : '';
+      l.forEach(function (t) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'sugg-chip'; b.textContent = '+ ' + t;
+        b.addEventListener('click', function () {
+          var empty = Array.prototype.find.call(f.querySelectorAll('[data-des]'), function (i) { return !i.value.trim(); });
+          if (!empty) { f.querySelector('[data-add]').click(); var all = f.querySelectorAll('[data-des]'); empty = all[all.length - 1]; }
+          empty.value = t; var amt = empty.closest('tr').querySelector('[data-amt]'); if (amt) amt.focus();
+          var obj = f.querySelector('[name=objet]'); if (obj && !obj.value.trim()) obj.value = r.parentNode.textContent.trim() + ' · ' + t;
+        });
+        box.appendChild(b);
+      });
+      if (note) note.hidden = r.value === 'GUCE';
+    }
+    f.addEventListener('change', function (e) { if (e.target.name === 'nature') render(); });
+    render();
+  })();
+</script>

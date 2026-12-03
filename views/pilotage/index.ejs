@@ -1,0 +1,117 @@
+<%- include('../partials/header') %>
+<%
+  const F = (n) => Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ');
+  const court = (n) => { const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' Md' : a >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' M' : F(n); };
+  const heure = majA.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const retard = (h) => h >= 48 ? Math.round(h / 24) + ' j' : h + ' h';
+%>
+<div class="pil" data-pilotage>
+  <div class="pil-head">
+    <div>
+      <h1>Bonjour <%= user.prenom || user.nom %></h1>
+      <p>Situation à <%= heure %><span class="pil-cached" data-cached-label hidden></span></p>
+    </div>
+    <a href="/dashboard" class="btn btn-light btn-sm"><i class="bi bi-grid-1x2 me-1"></i>Tableau complet</a>
+  </div>
+
+  <!-- Caisse -->
+  <a class="pil-cash" href="/caisse">
+    <span class="pil-lbl"><i class="bi bi-safe2"></i>Caisse</span>
+    <b class="<%= solde < 0 ? 'neg' : '' %>"><%= F(solde) %> <small>F</small></b>
+    <span class="pil-day">
+      <span class="in"><i class="bi bi-arrow-down-left"></i>+<%= court(entreesJour) %></span>
+      <span class="out"><i class="bi bi-arrow-up-right"></i>−<%= court(sortiesJour) %></span>
+      <span class="muted">aujourd'hui · <%= nbMvtJour %> mvt</span>
+    </span>
+  </a>
+
+  <!-- Alertes -->
+  <section class="pil-sec">
+    <h2><i class="bi bi-bell"></i>Alertes<% if (alertes.length) { %> <em><%= alertes.length %></em><% } %></h2>
+    <% if (!alertes.length) { %>
+      <div class="pil-ok"><i class="bi bi-check-circle-fill"></i>Rien à signaler.</div>
+    <% } else { %>
+      <div class="pil-alerts">
+        <% alertes.forEach(a => { %>
+          <a class="pil-alert <%= a.niveau %>" href="<%= a.lien %>"><i class="bi <%= a.icon %>"></i><span><%= a.texte %></span><i class="bi bi-chevron-right"></i></a>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+
+  <!-- Tuiles -->
+  <div class="pil-tiles">
+    <% if (myKey) { %>
+      <a class="pil-tile <%= attendMoi.length ? 'hot' : '' %>" href="/bons/visas">
+        <i class="bi bi-pen"></i><b><%= attendMoi.length %></b><span>Attendent votre visa</span><small><%= F(attendMoiTotal) %> F</small>
+      </a>
+    <% } else { %>
+      <a class="pil-tile" href="/bons/visas"><i class="bi bi-pen"></i><b><%= enVisa %></b><span>Bons en visa</span><small>tous visas</small></a>
+    <% } %>
+    <a class="pil-tile" href="/bons/provisoir/pending"><i class="bi bi-cash-coin"></i><b><%= prets.length %></b><span>Prêts à payer</span><small><%= F(pretsTotal) %> F</small></a>
+    <a class="pil-tile" href="/dossiers"><i class="bi bi-folder2-open"></i><b><%= ouverts %></b><span>Dossiers ouverts</span><small><%= ouvertsMois %> ce mois</small></a>
+    <a class="pil-tile <%= nbImpayees ? 'warn' : '' %>" href="/facturation"><i class="bi bi-receipt"></i><b><%= court(impayeesTotal) %></b><span>À encaisser</span><small><%= nbImpayees %> facture(s)</small></a>
+  </div>
+
+  <!-- Bons qui m'attendent -->
+  <% if (attendMoi.length) { %>
+  <section class="pil-sec">
+    <h2><i class="bi bi-pen"></i>Votre visa<% if (myLabel) { %> (<%= myLabel %>)<% } %></h2>
+    <div class="pil-list">
+      <% attendMoi.slice(0, 5).forEach(b => { %>
+        <a href="/bons/visas#bon-<%= b.id %>">
+          <span class="min-w-0"><b><%= b.urgent ? '⚡ ' : '' %><%= b.numero %></b><small class="text-truncate d-block"><%= bonTitle(b) %> · <%= b.objet %></small></span>
+          <em><%= F(b.montant_demande) %> F</em>
+        </a>
+      <% }) %>
+      <% if (attendMoi.length > 5) { %><a href="/bons/visas" class="more">Voir les <%= attendMoi.length %> bons</a><% } %>
+    </div>
+  </section>
+  <% } %>
+
+  <!-- Dossiers par étape -->
+  <section class="pil-sec">
+    <h2><i class="bi bi-diagram-3"></i>Dossiers ouverts par étape</h2>
+    <% if (!parEtape.length) { %><div class="pil-ok muted">Aucun dossier ouvert.</div><% } %>
+    <div class="pil-steps">
+      <% const max = Math.max(1, ...parEtape.map(s => s.n)); parEtape.forEach(s => { %>
+        <a href="/dossiers?vue=liste&pipeline_status=<%= s.key %>" class="pil-step">
+          <span><i class="bi <%= s.icon %>"></i><%= s.label %></span>
+          <span class="bar"><i style="width:<%= Math.max(6, Math.round(s.n / max * 100)) %>%"></i></span>
+          <b><%= s.n %></b>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+
+  <!-- Retards -->
+  <% if (retards.length) { %>
+  <section class="pil-sec" id="retards">
+    <h2><i class="bi bi-alarm"></i>En retard<% if (nbRetards > retards.length) { %> (<%= retards.length %> sur <%= nbRetards %>)<% } %></h2>
+    <div class="pil-list">
+      <% retards.forEach(d => { %>
+        <a href="/dossiers/<%= d.id %>">
+          <span class="min-w-0"><b><%= d.numero || 'Sans n°' %></b><small class="text-truncate d-block"><%= d.client ? d.client.nom : '' %> · <%= stepOf(d.pipeline_status).label %></small></span>
+          <em class="<%= d.late >= 48 ? 'red' : 'amber' %>">+<%= retard(d.late) %></em>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+
+  <!-- Le mois -->
+  <section class="pil-sec">
+    <h2><i class="bi bi-calendar3"></i>Ce mois</h2>
+    <div class="pil-month">
+      <div><span>Facturé</span><b><%= court(factureMois) %> F</b></div>
+      <div><span>Encaissé</span><b><%= court(encaisseMois) %> F</b></div>
+      <div><span>Nouveaux dossiers</span><b><%= ouvertsMois %></b></div>
+    </div>
+  </section>
+
+  <div class="pil-links">
+    <a href="/rapports" class="btn btn-light"><i class="bi bi-graph-up me-1"></i>Rapports</a>
+    <a href="/caisse" class="btn btn-light"><i class="bi bi-journal-text me-1"></i>Journal de caisse</a>
+  </div>
+</div>
+<%- include('../partials/footer') %>

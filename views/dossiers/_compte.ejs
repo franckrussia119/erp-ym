@@ -1,0 +1,101 @@
+<%
+  // Compte du dossier : coûts réels (figés), montants facturés et différence
+  const fc = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' F';
+  const ecartCls = (n) => n > 0 ? 'text-success' : n < 0 ? 'text-danger' : '';
+%>
+<div id="compte">
+  <div class="card ops-card" style="--oc: var(--c-facturation)">
+    <div class="card-body p-4">
+      <div class="oc-head">
+        <span class="oc-ico"><i class="bi bi-wallet2"></i></span>
+        <div class="flex-grow-1">
+          <h6 class="mb-0">Compte du dossier</h6>
+          <small class="text-muted">Montants enregistrés par le système : ils ne se modifient pas. La facture fixe ce que paie le client.</small>
+        </div>
+        <% if (canAvance && !isLocked) { %><button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#avanceModal"><i class="bi bi-plus-lg me-1"></i>Ajouter une dépense</button><% } %>
+      </div>
+
+      <div class="cpt-sum mt-3">
+        <div><span>Dépensé (coût réel)</span><b><%= fc(compte.depense) %></b></div>
+        <div><span>Facturé au client (HT)</span><b><%= fc(compte.factureHT) %></b><% if (compte.factureTTC !== compte.factureHT) { %><small><%= fc(compte.factureTTC) %> TTC</small><% } %></div>
+        <div class="<%= compte.factureHT ? (compte.ecart >= 0 ? 'pos' : 'neg') : '' %>"><span>Différence</span><b><%= compte.factureHT ? (compte.ecart > 0 ? '+' : '') + fc(compte.ecart) : '—' %></b><small><%= compte.factureHT ? (compte.ecart >= 0 ? 'Gain sur le dossier' : 'Perte sur le dossier') : 'Pas encore facturé' %></small></div>
+      </div>
+
+      <div class="table-responsive mt-3">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Dépense</th><th>Origine</th><th class="text-end">Coût réel</th><th class="text-end">Facturé</th><th class="text-end">Écart</th></tr></thead>
+          <tbody>
+            <% if (!compte.couts.length && !compte.autres.length) { %><tr><td colspan="5" class="text-center text-muted py-3">Aucune dépense enregistrée pour l'instant.</td></tr><% } %>
+            <% compte.couts.forEach(c => { const e = c.facture == null ? null : c.facture - c.montant; %>
+              <tr>
+                <td class="small fw-semibold"><%= c.libelle %></td>
+                <td class="small text-nowrap"><% if (c.lien) { %><a href="<%= c.lien %>"><%= c.origine %></a><% } else { %><%= c.origine %><% } %></td>
+                <td class="text-end text-nowrap"><%= fc(c.montant) %></td>
+                <td class="text-end text-nowrap"><%= c.facture == null ? '—' : fc(c.facture) %></td>
+                <td class="text-end text-nowrap small <%= e == null ? 'text-muted' : ecartCls(e) %>"><%= e == null ? 'non facturé' : (e > 0 ? '+' : '') + fc(e) %></td>
+              </tr>
+            <% }) %>
+            <% compte.autres.forEach(a => { %>
+              <tr class="table-light">
+                <td class="small"><%= a.libelle %></td>
+                <td class="small"><a href="/facturation/<%= a.docId %>"><%= a.doc %></a></td>
+                <td class="text-end text-muted">—</td>
+                <td class="text-end text-nowrap"><%= fc(a.facture) %></td>
+                <td class="text-end text-nowrap small text-success">+<%= fc(a.facture) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+
+      <% const att = compte.enAttente; if (att.bons.length || att.avances.length || att.aPayer.length || att.refusees.length) { %>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <% att.bons.forEach(b => { %><a class="fin-flag warn" href="/bons/<%= b.id %>"><i class="bi bi-hourglass-split"></i><%= b.numero %> · <%= fc(b.montant) %> · bon réel à saisir</a><% }) %>
+          <% att.avances.forEach(a => { %><a class="fin-flag info" href="/demandes/<%= a.id %>"><i class="bi bi-hourglass-split"></i><%= a.label %> <%= fc(a.montant) %> · visas en cours</a><% }) %>
+          <% att.aPayer.forEach(a => { %><a class="fin-flag warn" href="/demandes/<%= a.id %>"><i class="bi bi-cash-coin"></i><%= a.titre %> <%= fc(a.montant) %> · visée, à payer par la caisse</a><% }) %>
+          <% att.refusees.forEach(a => { %><a class="fin-flag bad" href="/demandes/<%= a.id %>"><i class="bi bi-x-circle"></i><%= a.label %> <%= fc(a.montant) %> · refusée</a><% }) %>
+        </div>
+      <% } %>
+
+      <% if (canFacturer && !isLocked) { %>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <% if (compte.factureFinale) { %>
+            <a class="btn btn-sm btn-light" href="/facturation/<%= compte.factureFinale.id %>"><i class="bi bi-receipt me-1"></i>Facture <%= compte.factureFinale.numero %></a>
+          <% } else { %>
+            <a class="btn btn-sm btn-primary" href="/dossiers/<%= dossier.id %>/facturer"><i class="bi bi-receipt me-1"></i>Préparer la facture</a>
+          <% } %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<% if (canAvance && !isLocked) { %>
+<div class="modal fade" id="avanceModal" tabindex="-1">
+  <div class="modal-dialog modal-lg"><form class="modal-content" method="POST" action="/dossiers/<%= dossier.id %>/avance-direction">
+    <div class="modal-header"><h5 class="modal-title"><i class="bi bi-cash-stack me-2"></i>Dépense sur le dossier</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body row g-2 ops-form">
+      <div class="col-12">
+        <div class="btn-group w-100" role="group" aria-label="Nature de la dépense">
+          <input type="radio" class="btn-check" name="nature" id="natD" value="DIRECTION" checked><label class="btn btn-outline-primary" for="natD"><i class="bi bi-person-badge me-1"></i>Argent de la direction</label>
+          <input type="radio" class="btn-check" name="nature" id="natC" value="CAISSE"><label class="btn btn-outline-primary" for="natC"><i class="bi bi-safe me-1"></i>Autre dépense (payée par la caisse)</label>
+        </div>
+      </div>
+      <div class="col-12 small text-muted" data-nat="DIRECTION">Argent remis par la direction (douane, facilitation…). Après les 5 visas (Audit, DAF, DGA, DG, PDG), la caisse l'enregistre en entrée et en sortie.</div>
+      <div class="col-12 small text-muted" data-nat="CAISSE" hidden>Toute autre dépense du dossier. Après les 5 visas (Audit, DAF, DGA, DG, PDG), la caisse la paie.</div>
+      <div class="col-6"><label class="form-label">Montant (F) <span class="text-danger">*</span></label><input name="montant" class="form-control" inputmode="decimal" data-money required></div>
+      <div class="col-6" data-nat="DIRECTION"><label class="form-label">Remis par</label><input name="donne_par" class="form-control" placeholder="ex. PDG"></div>
+      <div class="col-12"><label class="form-label">Objet de la dépense <span class="text-danger">*</span></label><input name="motif" class="form-control" maxlength="160" required placeholder="ex. Frais de facilitation au port"></div>
+      <div class="col-12"><label class="form-label">Explication <span class="text-danger">*</span></label><textarea name="explication" class="form-control" rows="3" maxlength="2000" required minlength="5" data-no-caps placeholder="Pourquoi cette dépense, ce qui a été payé, pièces disponibles…"></textarea></div>
+      <div class="col-12"><label class="form-label">Payé à</label><input name="beneficiaire" class="form-control" maxlength="120" placeholder="ex. Douane, nom de la personne"></div>
+      <div class="col-12"><label class="form-label">Commentaire pour la caisse et les visas</label><textarea name="commentaire" class="form-control" rows="2" maxlength="4000" data-no-caps placeholder="Facultatif : apparaît dans la discussion de la demande"></textarea></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button><button class="btn btn-primary"><i class="bi bi-send me-1"></i>Envoyer aux visas</button></div>
+  </form></div>
+</div>
+<script>
+  document.querySelectorAll('#avanceModal [name=nature]').forEach(function (r) {
+    r.addEventListener('change', function () { document.querySelectorAll('#avanceModal [data-nat]').forEach(function (el) { el.hidden = el.dataset.nat !== r.value; }); });
+  });
+</script>
+<% } %>

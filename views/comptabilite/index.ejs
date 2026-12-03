@@ -1,0 +1,228 @@
+<%- include('../partials/header') %>
+<%
+  const f = (n) => Math.round(n || 0).toLocaleString('fr-FR');
+  const dd = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '—';
+  const u = (o) => { const p = Object.assign({ o: onglet, mois, vue, src: filtreSrc }, o); return '/comptabilite?' + Object.keys(p).filter(k => p[k]).map(k => k + '=' + encodeURIComponent(p[k])).join('&'); };
+%>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-calculator-fill"></i></span>
+  <div class="flex-grow-1">
+    <h1>Comptabilité</h1>
+    <p class="mb-0">Toutes les pièces qui font bouger l'argent arrivent ici toutes seules. Vous les contrôlez, vous les passez au bon compte, vous rapprochez la banque et vous clôturez le mois.</p>
+  </div>
+  <div class="ph-actions">
+    <form method="GET" class="d-flex gap-2"><input type="hidden" name="o" value="<%= onglet %>">
+      <select name="mois" class="form-select form-select-sm" onchange="this.form.submit()"><% moisListe.forEach(m => { %><option value="<%= m.cle %>" <%= m.cle === mois ? 'selected' : '' %>><%= m.label %></option><% }) %></select></form>
+  </div>
+</div>
+
+<div class="cp-flow">
+  <div><b><i class="bi bi-box-arrow-in-down text-success"></i>1. D'où viennent les pièces</b>Caisse (bons payés, mouvements, sorties sur ordre du PDG), facturation (factures émises) et règlements des clients. Rien à ressaisir.</div>
+  <div><b><i class="bi bi-check2-square text-success"></i>2. Ce que vous faites</b>Contrôler chaque pièce et son justificatif, choisir le compte, signaler une anomalie, rapprocher la banque avec le relevé.</div>
+  <div><b><i class="bi bi-file-earmark-bar-graph text-success"></i>3. Ce que vous produisez</b>Le mois clôturé : caisse, facturé, encaissé, impayés, marge par dossier, et les exports pour le logiciel comptable.</div>
+</div>
+
+<nav class="cp-tabs">
+  <a class="<%= onglet === 'controle' ? 'on' : '' %>" href="<%= u({ o: 'controle' }) %>"><i class="bi bi-inbox me-1"></i>À contrôler <span class="badge text-bg-<%= stats.aFaire ? 'warning' : 'light' %> ms-1"><%= stats.aFaire %></span></a>
+  <a class="<%= onglet === 'banque' ? 'on' : '' %>" href="<%= u({ o: 'banque' }) %>"><i class="bi bi-bank me-1"></i>Banque</a>
+  <a class="<%= onglet === 'cloture' ? 'on' : '' %>" href="<%= u({ o: 'cloture' }) %>"><i class="bi bi-lock me-1"></i>Clôture du mois</a>
+  <a class="<%= onglet === 'exports' ? 'on' : '' %>" href="<%= u({ o: 'exports' }) %>"><i class="bi bi-download me-1"></i>Exports</a>
+  <a class="<%= onglet === 'plan' ? 'on' : '' %>" href="<%= u({ o: 'plan' }) %>"><i class="bi bi-list-ol me-1"></i>Plan comptable</a>
+</nav>
+
+<% if (onglet === 'controle') { %>
+  <div class="cp-kpis">
+    <div><small>Pièces de <%= moisLabel %></small><b><%= stats.total %></b></div>
+    <div style="border-color:#a7f3d0"><small>Comptabilisées</small><b class="text-success"><%= stats.faites %></b> <span class="small text-muted"><%= stats.total ? Math.round(stats.faites * 100 / stats.total) : 0 %> %</span></div>
+    <div style="<%= stats.aFaire ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>À contrôler</small><b><%= stats.aFaire %></b></div>
+    <div style="<%= stats.anomalies ? 'border-color:#fecaca;background:#fef2f2' : '' %>"><small>Anomalies</small><b class="<%= stats.anomalies ? 'text-danger' : '' %>"><%= stats.anomalies %></b></div>
+  </div>
+  <div class="cp-src">
+    <a class="<%= vue === 'a_faire' ? 'on' : '' %>" href="<%= u({ vue: 'a_faire' }) %>">À contrôler</a>
+    <a class="<%= vue === 'anomalies' ? 'on' : '' %>" href="<%= u({ vue: 'anomalies' }) %>">Anomalies</a>
+    <a class="<%= vue === 'tout' ? 'on' : '' %>" href="<%= u({ vue: 'tout' }) %>">Tout le mois</a>
+    <span class="mx-1 text-muted">|</span>
+    <a class="<%= !filtreSrc ? 'on' : '' %>" href="<%= u({ src: '' }) %>">Toutes</a>
+    <% stats.parSource.forEach(s => { %><a class="<%= filtreSrc === s.k ? 'on' : '' %>" href="<%= u({ src: s.k }) %>"><i class="bi <%= s.icon %>"></i><%= s.label %><% if (s.n) { %><em><%= s.n %></em><% } %></a><% }) %>
+  </div>
+
+  <% if (!liste.length) { %>
+    <div class="empty-state py-5"><div class="es-ico"><i class="bi bi-check2-all"></i></div><b><%= vue === 'a_faire' ? 'Tout est contrôlé pour ' + moisLabel : 'Aucune pièce' %></b></div>
+  <% } else { %>
+    <form method="POST" action="/comptabilite/pointer" class="card" id="cpForm">
+      <input type="hidden" name="mois" value="<%= mois %>"><input type="hidden" name="vue" value="<%= vue %>"><input type="hidden" name="src" value="<%= filtreSrc %>">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><% if (canEcrire) { %><th style="width:2rem"><input type="checkbox" class="form-check-input" onclick="document.querySelectorAll('#cpForm [name=piece]').forEach(c => c.checked = this.checked)" aria-label="Tout cocher"></th><% } %><th>Date</th><th>Pièce</th><th class="text-end">Montant</th><th style="width:13rem">Compte</th><th>Contrôle</th></tr></thead>
+          <tbody>
+            <% liste.forEach(p => { %>
+              <tr class="cp-row">
+                <% if (canEcrire) { %><td><input type="checkbox" class="form-check-input" name="piece" value="<%= p.key %>"></td><% } %>
+                <td class="text-nowrap small"><%= dd(p.date) %></td>
+                <td><div class="d-flex gap-2 align-items-start"><span class="cp-ico" style="background:<%= p.src.color %>"><i class="bi <%= p.src.icon %>"></i></span>
+                  <div class="min-w-0"><b><% if (p.lien) { %><a href="<%= p.lien %>"><%= p.libelle %></a><% } else { %><%= p.libelle %><% } %></b><small class="d-block text-muted"><%= p.src.label %> · <%= p.detail %></small></div></div></td>
+                <td class="text-end fw-bold text-nowrap <%= p.sens === 'R' ? 'text-success' : '' %>"><%= p.sens === 'R' ? '+' : '−' %><%= f(p.montant) %> F</td>
+                <td><% if (canEcrire) { %><select name="compte_<%= p.source %>_<%= p.id %>" class="form-select form-select-sm"><% COMPTES_PROPOSES.forEach(([k, l]) => { %><option value="<%= k %>" <%= (p.pointage && p.pointage.compte || p.compte) === k ? 'selected' : '' %>><%= l %></option><% }) %></select><% } else { %><%= p.pointage && p.pointage.compte || p.compte %><% } %></td>
+                <td class="small"><% if (!p.pointage) { %><span class="text-muted">À contrôler</span><% } else if (p.pointage.etat === 'ANOMALIE') { %><span class="cp-ano"><i class="bi bi-exclamation-triangle-fill me-1"></i>Anomalie</span><div class="text-muted"><%= p.pointage.note %></div><% } else { %><span class="cp-ok"><i class="bi bi-check-circle-fill me-1"></i>Comptabilisée</span><div class="text-muted"><%= p.pointage.par %></div><% } %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% if (canEcrire) { %>
+        <div class="cp-sticky">
+          <span class="small text-muted me-auto">Cochez les pièces vérifiées :</span>
+          <button class="btn btn-success btn-sm" name="action" value="comptabiliser"><i class="bi bi-check2-all me-1"></i>Comptabiliser la sélection</button>
+          <input name="note" class="form-control form-control-sm" style="max-width:16rem" placeholder="Note (obligatoire pour une anomalie)">
+          <button class="btn btn-outline-danger btn-sm" name="action" value="anomalie"><i class="bi bi-exclamation-triangle me-1"></i>Anomalie</button>
+          <% if (vue !== 'a_faire') { %><button class="btn btn-link btn-sm" name="action" value="annuler">Annuler le contrôle</button><% } %>
+        </div>
+      <% } %>
+    </form>
+  <% } %>
+<% } %>
+
+<% if (onglet === 'banque' && banque) { %>
+  <div class="cp-kpis">
+    <div style="<%= Math.abs(banque.transit) > 1 ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>Virements de fonds en cours (585)</small><b><%= f(banque.transit) %> F</b> <span class="small text-muted"><%= Math.abs(banque.transit) > 1 ? 'argent parti, pas encore arrivé' : 'tout est arrivé' %></span></div>
+    <div style="<%= Math.abs(banque.aRepartir) > 1 ? 'border-color:#fcd34d;background:#fffbeb' : '' %>"><small>Banque non précisée</small><b><%= f(banque.aRepartir) %> F</b> <a class="small" href="<%= u({ o: 'plan' }) %>#repartir">à répartir</a></div>
+  </div>
+  <p class="small text-muted">Chaque banque a son journal : ouvrez-le pour saisir, ligne par ligne, la référence du relevé bancaire (rapprochement) et exporter le mois.</p>
+  <div class="bq-grid">
+    <% banque.banques.forEach(b => { %>
+      <a class="bq-card" href="/banques/<%= b.id %>?mois=<%= mois %>">
+        <div class="bq-top"><span class="bq-ico"><i class="bi bi-bank2"></i></span><div><b><%= b.nom %></b><small class="font-monospace">Compte <%= b.compte_code || '—' %></small></div></div>
+        <div class="bq-solde <%= b.solde < 0 ? 'neg' : '' %>"><%= f(b.solde) %> F</div>
+        <div class="bq-foot"><span>+<%= f(b.entreesMois) %> · −<%= f(b.sortiesMois) %> F</span><span><%= b.rapproches %>/<%= b.n %> rapprochées</span></div>
+        <% if (b.sansEcriture) { %><div class="bq-warn"><%= b.sansEcriture %> opération(s) sans écriture (mois clôturé)</div><% } %>
+      </a>
+    <% }) %>
+  </div>
+<% } %>
+
+<% if (onglet === 'plan' && plan) { %>
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="d-flex gap-2 mb-2 flex-wrap"><a class="btn btn-light btn-sm" href="/accounting/balance"><i class="bi bi-table me-1"></i>Balance</a><a class="btn btn-light btn-sm" href="/accounting/grand-livre"><i class="bi bi-book me-1"></i>Grand livre</a><a class="btn btn-light btn-sm" href="/accounting/journal"><i class="bi bi-journal me-1"></i>Livre journal</a><a class="btn btn-light btn-sm" href="/banques"><i class="bi bi-bank me-1"></i>Banques</a></div>
+      <div class="card"><div class="table-responsive"><table class="table align-middle mb-0 small">
+        <thead><tr><th>Compte</th><th>Libellé</th><th class="text-end">Débit</th><th class="text-end">Crédit</th><th class="text-end">Solde</th><th></th></tr></thead>
+        <tbody>
+          <% plan.classes.forEach(cl => { %>
+            <tr class="pc-classe"><td colspan="6"><%= cl.label %></td></tr>
+            <% cl.comptes.forEach(c => { const sd = c.debit - c.credit; %>
+              <tr id="c<%= c.code %>" class="<%= c.actif ? '' : 'text-muted' %>">
+                <td class="font-monospace fw-semibold"><%= c.code %></td>
+                <td><%= c.nom %><%= c.actif ? '' : ' (retiré)' %><% if (plan.banques.some(b => b.compte_code === c.code)) { %> <span class="badge text-bg-info">banque</span><% } %></td>
+                <td class="text-end"><%= c.debit ? f(c.debit) : '' %></td><td class="text-end"><%= c.credit ? f(c.credit) : '' %></td>
+                <td class="text-end fw-semibold"><%= c.n ? f(Math.abs(sd)) + (sd >= 0 ? ' D' : ' C') : '' %></td>
+                <td class="text-end"><% if (canEcrire) { %><button class="btn btn-link btn-sm p-0" type="button" data-bs-toggle="collapse" data-bs-target="#e<%= c.code %>"><i class="bi bi-pencil"></i></button><% } %></td>
+              </tr>
+              <% if (canEcrire) { %><tr class="collapse" id="e<%= c.code %>"><td colspan="6">
+                <form method="POST" action="/comptabilite/plan/compte" class="d-flex gap-2 flex-wrap"><input type="hidden" name="code" value="<%= c.code %>">
+                  <input name="nom" class="form-control form-control-sm" style="flex:1 1 220px" value="<%= c.nom %>" required>
+                  <select name="actif" class="form-select form-select-sm" style="flex:0 1 150px"><option value="1">Utilisé</option><option value="0" <%= c.actif ? '' : 'selected' %>>Retiré des listes</option></select>
+                  <button class="btn btn-primary btn-sm">OK</button></form></td></tr><% } %>
+            <% }) %>
+          <% }) %>
+        </tbody>
+      </table></div></div>
+    </div>
+    <div class="col-lg-5">
+      <% if (canEcrire) { %>
+      <div class="card mb-3"><div class="card-header"><i class="bi bi-upload me-2"></i>Importer le plan de votre comptable</div><div class="card-body">
+        <form method="POST" action="/comptabilite/plan/import" enctype="multipart/form-data" class="d-grid gap-2">
+          <p class="small text-muted mb-0">Une ligne par compte : numéro puis libellé (« 521101 ; Afriland First Bank »). Collez depuis Excel ou choisissez un fichier CSV. Les comptes existants sont renommés, les nouveaux ajoutés ; rien n'est supprimé.</p>
+          <textarea name="texte" class="form-control font-monospace small" rows="5" placeholder="401;Fournisseurs&#10;411;Clients&#10;521101;Afriland First Bank&#10;571;Caisse"></textarea>
+          <input type="file" name="fichier" class="form-control" accept=".csv,.txt,text/csv,text/plain">
+          <button class="btn btn-primary"><i class="bi bi-upload me-1"></i>Importer</button>
+        </form>
+        <hr>
+        <form method="POST" action="/comptabilite/plan/compte" class="d-flex gap-2 flex-wrap">
+          <input name="code" class="form-control form-control-sm font-monospace" style="flex:0 1 110px" placeholder="N°" inputmode="numeric" required>
+          <input name="nom" class="form-control form-control-sm" style="flex:1 1 180px" placeholder="Libellé du compte" required>
+          <button class="btn btn-light btn-sm"><i class="bi bi-plus-lg"></i> Ajouter</button>
+        </form>
+      </div></div>
+      <% } %>
+
+      <div class="card mb-3" id="affectations"><div class="card-header"><i class="bi bi-signpost-split me-2"></i>Compte de chaque opération</div><div class="card-body">
+        <p class="small text-muted">Chaque opération de l'ERP est passée automatiquement sur ces comptes. Les banques ont chacune le leur (Banques › réglages).</p>
+        <form method="POST" action="/comptabilite/plan/affectations">
+          <table class="table table-sm align-middle small mb-2 pc-aff"><tbody>
+            <% plan.affectations.forEach(a => { %>
+              <tr><td><b><%= a.label %></b><div class="text-muted" style="font-size:.72rem"><%= a.aide %></div></td>
+                <td style="width:8.5rem"><input name="<%= a.cle %>" class="form-control form-control-sm font-monospace" value="<%= a.code %>" inputmode="numeric" <%= canEcrire ? '' : 'disabled' %> list="plan-codes"></td></tr>
+            <% }) %>
+          </tbody></table>
+          <datalist id="plan-codes"><% plan.classes.forEach(cl => cl.comptes.forEach(c => { %><option value="<%= c.code %>"><%= c.nom %></option><% })) %></datalist>
+          <% if (canEcrire) { %><button class="btn btn-primary btn-sm w-100">Enregistrer</button><% } %>
+        </form>
+      </div></div>
+
+      <div class="card" id="repartir"><div class="card-header"><i class="bi bi-shuffle me-2"></i>Banque non précisée : à répartir (<%= plan.aRepartir.length %>)</div><div class="card-body">
+        <% if (!plan.aRepartir.length) { %><p class="small text-muted mb-0">Rien à répartir : chaque opération de banque est dans le compte de sa banque.</p><% } else { %>
+        <form method="POST" action="/comptabilite/plan/reclasser">
+          <p class="small text-muted">Anciennes opérations passées sur un seul compte « Banque » : cochez-les et choisissez leur banque.</p>
+          <div style="max-height:320px;overflow:auto">
+            <% plan.aRepartir.forEach(e => { %><label class="d-flex gap-2 small border-bottom py-1"><input type="checkbox" name="ligne" value="<%= e.id %>" <%= e.locked ? 'disabled' : '' %>><span class="flex-grow-1"><%= dd(e.date) %> · <%= e.libelle %></span><b class="text-nowrap"><%= e.debit ? '+' + f(e.debit) : '−' + f(e.credit) %></b></label><% }) %>
+          </div>
+          <div class="d-flex gap-2 mt-2"><select name="banque_id" class="form-select form-select-sm" required><option value="">Banque…</option><% plan.banques.forEach(b => { %><option value="<%= b.id %>"><%= b.nom %> · <%= b.compte_code %></option><% }) %></select><button class="btn btn-primary btn-sm">Ranger</button></div>
+        </form>
+        <% } %>
+      </div></div>
+    </div>
+  </div>
+<% } %>
+
+<% if (onglet === 'cloture' && cloture) { const c = cloture; const locked = c.periode && c.periode.locked; %>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h5 class="mb-0 text-capitalize"><%= moisLabel %></h5>
+    <span class="state-chip <%= locked ? 'st-done' : 'st-warn' %>"><i class="bi bi-<%= locked ? 'lock-fill' : 'unlock' %>"></i><%= locked ? 'Mois clôturé' : 'Mois ouvert' %></span>
+    <span class="small text-muted"><%= stats.faites %>/<%= stats.total %> pièces comptabilisées<%= stats.anomalies ? ' · ' + stats.anomalies + ' anomalie(s)' : '' %></span>
+    <% if (canCloturer && !moisCourant) { %>
+      <form method="POST" action="/comptabilite/cloture" class="ms-auto" onsubmit="return confirm('<%= locked ? 'Rouvrir ce mois ?' : 'Clôturer ce mois ? Plus aucune écriture ne pourra être datée de ce mois.' %>')">
+        <input type="hidden" name="mois" value="<%= mois %>"><% if (locked) { %><input type="hidden" name="rouvrir" value="1"><% } %>
+        <button class="btn btn-sm <%= locked ? 'btn-outline-secondary' : 'btn-dark' %>"><i class="bi bi-<%= locked ? 'unlock' : 'lock-fill' %> me-1"></i><%= locked ? 'Rouvrir le mois' : 'Clôturer le mois' %></button>
+      </form>
+    <% } else if (moisCourant) { %><span class="ms-auto small text-muted">Le mois en cours se clôture une fois terminé.</span><% } %>
+  </div>
+  <% if (stats.aFaire && !locked) { %><div class="held-note mb-3"><i class="bi bi-info-circle"></i><span><%= stats.aFaire %> pièce(s) ne sont pas encore contrôlées. <a href="<%= u({ o: 'controle', vue: 'a_faire' }) %>">Les contrôler</a> avant de clôturer.</span></div><% } %>
+  <div class="cp-kpis">
+    <div><small>Caisse · ouverture</small><b><%= f(c.caisse.ouverture) %> F</b></div>
+    <div><small>Caisse · entrées / sorties</small><b class="text-success">+<%= f(c.caisse.entrees) %></b> <b>−<%= f(c.caisse.sorties) %></b></div>
+    <div><small>Caisse · fin de mois</small><b><%= f(c.caisse.ouverture + c.caisse.entrees - c.caisse.sorties) %> F</b></div>
+    <div><small>Facturé (<%= c.nbFactures %> factures)</small><b><%= f(c.facture) %> F</b></div>
+    <div><small>Encaissé</small><b class="text-success"><%= f(c.encaisse) %> F</b></div>
+    <div><small>Dépenses justifiées (bons réels)</small><b><%= f(c.depenses) %> F</b></div>
+    <div><small>Sorties sur ordre du PDG</small><b><%= f(c.ordres.total) %> F</b> <span class="small text-muted"><%= c.ordres.n %></span></div>
+    <div style="<%= c.totalImpayes ? 'border-color:#fecaca' : '' %>"><small>Impayés clients (fin de mois)</small><b class="<%= c.totalImpayes ? 'text-danger' : '' %>"><%= f(c.totalImpayes) %> F</b></div>
+  </div>
+  <div class="row g-4">
+    <div class="col-lg-7"><div class="card"><div class="card-header fw-bold"><i class="bi bi-graph-up-arrow me-1"></i>Marge par dossier (activité du mois)</div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Dossier</th><th class="text-end">Dépensé</th><th class="text-end">Facturé HT</th><th class="text-end">Marge</th></tr></thead><tbody>
+        <% c.dossiers.forEach(d => { %><tr><td><a href="/dossiers/<%= d.id %>"><%= d.client || d.numero %></a><small class="d-block text-muted"><%= d.numero %></small></td><td class="text-end"><%= f(d.depenses) %></td><td class="text-end"><%= f(d.facture) %></td><td class="text-end fw-bold <%= d.marge < 0 ? 'text-danger' : 'text-success' %>"><%= f(d.marge) %></td></tr><% }) %>
+        <% if (!c.dossiers.length) { %><tr><td colspan="4" class="small text-muted">Aucune activité.</td></tr><% } %>
+      </tbody></table></div></div>
+      <a class="small d-inline-block mt-2" href="/rapports/services">Résultat par service →</a></div>
+    <div class="col-lg-5"><div class="card"><div class="card-header fw-bold"><i class="bi bi-hourglass-split me-1"></i>Factures impayées</div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>
+        <% c.impayes.slice(0, 30).forEach(x => { %><tr><td><a href="/facturation/<%= x.id %>"><%= x.numero %></a><small class="d-block text-muted"><%= x.client %> · <%= dd(x.date) %></small></td><td class="text-end fw-bold text-danger"><%= f(x.reste) %> F</td></tr><% }) %>
+        <% if (!c.impayes.length) { %><tr><td class="small text-muted">Aucune facture impayée.</td></tr><% } %>
+      </tbody></table></div></div></div>
+  </div>
+<% } %>
+
+<% if (onglet === 'exports') { %>
+  <div class="row g-3">
+    <% [
+      ['bi-file-earmark-spreadsheet', 'Pièces comptables du mois', 'Chaque pièce avec son compte et son contrôle (Excel, « ; »).', '/comptabilite/export?mois=' + mois],
+      ['bi-safe2', 'Journal de caisse du mois', 'Toutes les entrées et sorties avec le solde (Excel).', '/caisse?format=csv&du=' + mois + '-01&au=' + mois + '-' + String(new Date(+mois.slice(0, 4), +mois.slice(5, 7), 0).getDate()).padStart(2, '0')],
+      ['bi-journal-bookmark', 'Livre journal', 'Les écritures (journaux CAI, VTE, PAI…), filtrables et imprimables.', '/accounting/journal'],
+      ['bi-columns-gap', 'Balance et grand livre', 'Soldes par compte pour le logiciel comptable.', '/accounting/balance'],
+      ['bi-printer', 'X / Z de caisse', 'Rapport du jour par catégorie, avec les sorties sur ordre du PDG.', '/caisse/z'],
+    ].forEach(([ic, t, d, h]) => { %>
+      <div class="col-md-6 col-xl-4"><a class="card card-body h-100 text-decoration-none text-reset" href="<%= h %>"><div class="d-flex gap-3"><span class="cp-ico" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#ecfdf5;color:#047857;font-size:1.2rem"><i class="bi <%= ic %>"></i></span><div><b><%= t %></b><div class="small text-muted"><%= d %></div></div></div></a></div>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('../partials/footer') %>

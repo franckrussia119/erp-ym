@@ -1,0 +1,71 @@
+<script>
+(function () {
+  // Actions sur les cartes de bons (viser, payer, ordonner, rejeter). Sans réseau, l'action est gardée
+  // sur le téléphone et envoyée au retour de la connexion (assets/js/outbox.js).
+  var phone = window.matchMedia('(max-width: 767.98px)');
+  var send = function (method, url, body, label, id) {
+    if (window.ymOutbox) return window.ymOutbox.send({ url: url, method: method, json: body || {}, label: label, ref: 'bon-' + id });
+    return fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json(); });
+  };
+  // Motif du rejet : volet sur téléphone, fenêtre du navigateur sur ordinateur
+  var askReject = function (num, type) {
+    if (window.ymRejectSheet && (phone.matches || !type)) return window.ymRejectSheet(num, type);
+    var modif = type === 'MODIFICATION';
+    var motif = prompt((modif ? 'Rejet pour modification du bon ' : 'Rejet définitif du bon ') + num + '. Motif :' + (modif ? ' (ce qu\'il faut corriger)' : ''));
+    return Promise.resolve(motif && motif.trim() ? { type: type, motif: motif.trim() } : null);
+  };
+
+  // act : tick | approve | order | order-cancel | reject ; d : { id, num, key, set, type, montant } ; btn facultatif
+  window.ymBonAction = function (act, d, btn) {
+    var id = d.id, num = d.num || ('n° ' + id), recuWin = null, req;
+    if (act === 'tick') {
+      var set = d.set === undefined || d.set === null || d.set === '' ? undefined : (d.set === true || d.set === '1' || d.set === 1);
+      req = send('POST', '/bons/provisoir/' + id + '/tick', { tick: d.key, set: set }, (set === false ? 'Retrait du visa ' : 'Visa ') + String(d.key || '').toUpperCase() + ' · bon ' + num, id);
+    } else if (act === 'approve') {
+      if (!confirm('Payer ' + d.montant + ' F pour le bon ' + num + ' ? La sortie sera inscrite dans la caisse et le reçu à faire signer s\'ouvrira.')) return Promise.resolve(null);
+      var papier = prompt('N° du reçu papier signé par le bénéficiaire (vous pourrez aussi le saisir plus tard, sur le reçu) :', '');
+      if (papier === null) return Promise.resolve(null);
+      // Ouvert tout de suite (sinon le navigateur bloque la fenêtre), puis dirigé vers le reçu après le paiement
+      if (navigator.onLine !== false) recuWin = window.open('', '_blank');
+      req = send('PATCH', '/bons/provisoir/' + id + '/approuver', { recu_papier: papier.trim() }, 'Paiement du bon ' + num + ' (' + d.montant + ' F)', id);
+    } else if (act === 'order') {
+      if (!confirm('Ordonner à la caisse de payer le bon ' + num + ' sans attendre les autres visas ? Votre nom sera enregistré.')) return Promise.resolve(null);
+      req = send('POST', '/bons/provisoir/' + id + '/ordre', {}, 'Ordre de paiement · bon ' + num, id);
+    } else if (act === 'order-cancel') {
+      req = send('POST', '/bons/provisoir/' + id + '/ordre', { annuler: '1' }, 'Annulation de l\'ordre · bon ' + num, id);
+    } else if (act === 'reject') {
+      return askReject(num, d.type).then(function (r) {
+        if (!r) return null;
+        return finish(send('PATCH', '/bons/provisoir/' + id + '/rejeter', { motif_rejet: r.motif, type: r.type }, (r.type === 'MODIFICATION' ? 'Rejet pour modification' : 'Rejet définitif') + ' · bon ' + num, id), btn, null, id);
+      });
+    }
+    if (!req) return Promise.resolve(null);
+    return finish(req, btn, recuWin, id, d.silent);
+  };
+
+  var finish = function (req, btn, recuWin, id, silent) {
+    if (btn) btn.disabled = true;
+    return req.then(function (d) {
+      if (d.queued) {
+        if (recuWin) recuWin.close();
+        var card = document.getElementById('bon-' + id); if (card) card.setAttribute('data-queued', '1');
+        showToast('Gardé sur le téléphone', d.auth ? 'Session expirée : reconnectez-vous, l\'action partira ensuite.' : 'Pas de réseau : l\'action partira dès le retour de la connexion.', null, 'info');
+        return d;
+      }
+      if (d.ok === false) { if (recuWin) recuWin.close(); showToast('Action impossible', d.message || 'Erreur', null, 'err'); if (btn) btn.disabled = false; return d; }
+      if (d.recu) { if (recuWin) recuWin.location = d.recu + '?print=1'; else window.open(d.recu + '?print=1', '_blank'); }
+      else if (recuWin) recuWin.close();
+      if (!silent) showToast('C\'est fait', d.message || 'Bon mis à jour.', null, 'ok');
+      if (window.ymLiveRefresh) window.ymLiveRefresh(true); else setTimeout(function () { location.reload(); }, 600);
+      return d;
+    }).catch(function () { if (recuWin) recuWin.close(); showToast('Erreur réseau', 'Réessayez.', null, 'err'); if (btn) btn.disabled = false; return null; });
+  };
+
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.visa-card [data-act], .visa-list [data-act]');
+    if (!btn) return;
+    window.ymBonAction(btn.dataset.act, { id: btn.dataset.id, num: btn.dataset.num, key: btn.dataset.key, set: btn.dataset.set, type: btn.dataset.type, montant: btn.dataset.montant }, btn);
+  });
+})();
+</script>
+<script src="/assets/js/visas.js?v=1"></script>

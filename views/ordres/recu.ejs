@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reçu <%= o.numero %></title>
+<%
+  const f = (n) => Math.round(n || 0).toLocaleString('fr-FR');
+  const dh = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) + ' à ' + new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—';
+  const lettres = enLettres(o.montant);
+%>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef1f5; font: 13px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; }
+  .bar { max-width: 820px; margin: 16px auto; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar a, .bar button { font: inherit; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 7px 12px; text-decoration: none; cursor: pointer; }
+  .bar .primary { background: #5b21b6; border-color: #5b21b6; color: #fff; }
+  .sheet { max-width: 820px; margin: 0 auto 24px; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+  .copy { padding: 22px 28px; position: relative; }
+  .copy + .copy { border-top: 1.5px dashed #94a3b8; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+  .soc b { font-size: 17px; letter-spacing: .5px; } .soc small { display: block; color: #475569; font-size: 11px; }
+  .num { text-align: right; } .num .t { font-size: 15px; font-weight: 800; letter-spacing: .5px; } .num .n { font-size: 15px; font-weight: 700; color: #5b21b6; } .num small { display: block; color: #475569; font-size: 11px; }
+  .tag { position: absolute; right: 28px; bottom: 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  td { padding: 5px 0; vertical-align: top; border-bottom: 1px dotted #cbd5e1; } td.k { width: 34%; color: #475569; }
+  .amount { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 12px; border: 1.5px solid #0f172a; border-radius: 6px; }
+  .amount b { font-size: 20px; white-space: nowrap; } .amount span { font-style: italic; }
+  .sign { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 14px; }
+  .sign div { border: 1px solid #94a3b8; border-radius: 6px; height: 78px; padding: 6px 8px; font-size: 11px; color: #475569; }
+  @media print { @page { size: A4; margin: 10mm; } body { background: #fff; } .bar { display: none !important; } .sheet { box-shadow: none; max-width: none; margin: 0; } .copy { height: 136mm; overflow: hidden; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a href="/caisse/ordres#ordre-<%= o.id %>">← Sorties sur ordre du PDG</a>
+  <a href="/caisse">Caisse</a>
+  <button class="primary" onclick="window.print()">Imprimer le reçu</button>
+</div>
+<div class="sheet">
+  <% ['Exemplaire du bénéficiaire', 'Souche de la caisse'].forEach(ex => { %>
+    <div class="copy">
+      <div class="head">
+        <div class="soc"><b>YM-TRANSIT</b><small>Transit &amp; Douane · Cameroun</small></div>
+        <div class="num"><div class="t">REÇU DE SORTIE DE CAISSE</div><div class="n"><%= o.numero %></div><small>Sur ordre du PDG · <%= o.etat === 'PAYE' ? 'payé le ' + dh(o.paye_at) : 'non payé' %></small></div>
+      </div>
+      <table>
+        <tr><td class="k">Bénéficiaire</td><td><b><%= o.beneficiaire %></b><%= o.telephone ? ' · ' + o.telephone : '' %></td></tr>
+        <tr><td class="k">Motif</td><td><%= o.motif %></td></tr>
+        <tr><td class="k">Description</td><td><%= o.description || '—' %></td></tr>
+        <tr><td class="k">Ordre validé par</td><td><%= o.decide_par || '—' %> (PDG) · <%= dh(o.decide_at) %></td></tr>
+        <tr><td class="k">Mode de paiement</td><td><%= MODES[o.mode] || o.mode %></td></tr>
+        <tr><td class="k">Caissier</td><td><%= o.paye_par || '—' %></td></tr>
+      </table>
+      <div class="amount"><span><%= lettres %></span><b><%= f(o.montant) %> F CFA</b></div>
+      <div class="sign"><div>Signature du bénéficiaire</div><div>Signature du caissier</div><div>Visa du PDG</div></div>
+      <span class="tag"><%= ex %></span>
+    </div>
+  <% }) %>
+</div>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<%- include('../partials/header') %>
+<%
+  const iso = (d) => d ? new Date(d).toISOString().slice(0, 10) : '';
+  const dd = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '—';
+  const rang = (k) => Math.max(0, STATUTS_CTN.findIndex(s => s.key === (k || 'EN_MER')));
+  const lien = (o) => { const p = Object.assign({ q, f: filtre }, o); return '?' + Object.keys(p).filter(k => p[k]).map(k => k + '=' + encodeURIComponent(p[k])).join('&'); };
+%>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-geo-alt-fill"></i></span>
+  <div class="flex-grow-1">
+    <h1>Suivi des conteneurs</h1>
+    <p class="mb-0">Chaque jour, l'agent indique où est chaque conteneur. Le compte à rebours part de la date d'arrivée prévue, puis de la franchise au port (<%= franchise %> jours par défaut). Un conteneur arrivé rend tout son dossier urgent.</p>
+  </div>
+  <% if (canReglage) { %>
+    <div class="ph-actions"><button class="btn btn-light btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#reglage, #reglage-agents"><i class="bi bi-sliders me-1"></i>Agent de suivi et franchise</button></div>
+  <% } %>
+</div>
+<div class="ctn-agent <%= agents.length ? '' : 'none' %>">
+  <i class="bi bi-person-badge"></i>
+  <% if (agents.length) { %><span>Agent de suivi des conteneurs : <b><%= agents.map(u => [u.prenom, u.nom].filter(Boolean).join(' ')).join(', ') %></b>. Lui seul pointe les conteneurs chaque jour (la direction en secours). Rappel à 8 h, alerte à la direction à midi s'il en manque.</span>
+  <% } else { %><span>Aucun agent de suivi nommé : les agents de terrain pointent les conteneurs.<%= canReglage ? ' Nommez une personne responsable avec le bouton « Agent de suivi et franchise ».' : '' %></span><% } %>
+</div>
+<div class="ctn-legend"><span class="ctn-chip ctn-mer"><i class="bi bi-water"></i>En mer</span><span class="ctn-chip ctn-port"><i class="bi bi-lightning-charge-fill"></i>Au port · urgent</span><span class="ctn-chip ctn-sorti"><i class="bi bi-truck"></i>Sorti du port</span><span class="ctn-chip ctn-rendu"><i class="bi bi-arrow-return-left"></i>Vide rendu au port</span></div>
+<% if (canReglage) { %>
+  <form class="collapse card card-body mb-3" id="reglage-agents" method="POST" action="/conteneurs/reglage">
+    <input type="hidden" name="agents" value="">
+    <label class="form-label small fw-semibold mb-1">Agent(s) de suivi des conteneurs (une ou deux personnes)</label>
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+      <select name="agents" class="form-select form-select-sm" multiple size="6" style="max-width:26rem">
+        <% equipe.forEach(u => { %><option value="<%= u.id %>" <%= ptIds.includes(u.id) ? 'selected' : '' %>><%= [u.prenom, u.nom].filter(Boolean).join(' ') %> · <%= u.role %></option><% }) %>
+      </select>
+      <div class="d-grid gap-1"><button class="btn btn-primary btn-sm">Nommer</button><span class="small text-muted" style="max-width:20rem">Ctrl (ou appui long) pour en choisir deux. Rien de choisi : les agents de terrain pointent, comme avant.</span></div>
+    </div>
+  </form>
+  <form class="collapse card card-body mb-3" id="reglage" method="POST" action="/conteneurs/reglage">
+    <div class="d-flex flex-wrap align-items-end gap-2">
+      <div><label class="form-label small mb-1">Jours de franchise au port (société)</label><input type="number" name="franchise_jours" min="1" max="90" value="<%= franchise %>" class="form-control form-control-sm" style="width:9rem"></div>
+      <button class="btn btn-primary btn-sm">Enregistrer</button>
+      <span class="small text-muted">Un dossier peut avoir sa propre franchise (fiche du dossier › Arrivée prévue).</span>
+    </div>
+  </form>
+<% } %>
+
+<div class="ctn-kpis">
+  <a class="ctn-kpi blue <%= filtre === 'mer' ? 'on' : '' %>" href="<%= lien({ f: filtre === 'mer' ? '' : 'mer' }) %>"><b><%= stats.mer %></b><small><i class="bi bi-water me-1"></i>En mer</small></a>
+  <a class="ctn-kpi red <%= filtre === 'port' ? 'on' : '' %>" href="<%= lien({ f: filtre === 'port' ? '' : 'port' }) %>"><b><%= stats.port %></b><small><i class="bi bi-lightning-charge-fill me-1"></i>Au port (urgent)</small></a>
+  <a class="ctn-kpi teal <%= filtre === 'sorti' ? 'on' : '' %>" href="<%= lien({ f: filtre === 'sorti' ? '' : 'sorti' }) %>"><b><%= stats.route %></b><small><i class="bi bi-truck me-1"></i>Sortis, vide à rendre</small></a>
+  <a class="ctn-kpi amber <%= filtre === 'pointer' ? 'on' : '' %>" href="<%= lien({ f: filtre === 'pointer' ? '' : 'pointer' }) %>"><b><%= stats.pointer %></b><small><i class="bi bi-crosshair me-1"></i>À pointer aujourd'hui</small></a>
+  <% if (stats.surestaries) { %><div class="ctn-kpi red"><b><%= stats.surestaries %></b><small>En surestaries</small></div><% } %>
+</div>
+
+<form class="d-flex gap-2 mb-3" method="GET">
+  <% if (filtre) { %><input type="hidden" name="f" value="<%= filtre %>"><% } %>
+  <input type="search" name="q" value="<%= q %>" class="form-control form-control-sm" placeholder="N° de conteneur, dossier, BL, client, navire…" style="max-width:26rem">
+  <button class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
+</form>
+
+<% if (!rows.length) { %>
+  <div class="empty-state py-5"><div class="es-ico"><i class="bi bi-box-seam"></i></div><b>Aucun conteneur à suivre</b><div class="small text-muted">Les conteneurs saisis dans les dossiers ouverts apparaissent ici jusqu'au retour du vide.</div></div>
+<% } %>
+<% rows.forEach(d => { %>
+  <section class="ctn-dossier <%= d.urgent ? 'urgent' : '' %> <%= d.etatCtn ? d.etatCtn.cls : '' %>">
+    <header>
+      <% if (d.etatCtn) { %><span class="ctn-chip <%= d.etatCtn.cls %>"><i class="bi <%= d.etatCtn.icon %>"></i><%= d.etatCtn.cle === 'PORT' ? 'URGENT' : d.etatCtn.label %></span><% } %>
+      <a class="fw-bold" href="/dossiers/<%= d.id %>#suivi-conteneurs"><%= dossierTitle(d) %></a>
+      <span class="small text-muted"><%= d.numero_ordre ? 'N° ' + d.numero_ordre + ' · ' : '' %>BL <%= d.bl || '—' %></span>
+      <span class="small ms-auto"><i class="bi bi-water me-1 text-muted"></i><%= d.navire || '—' %> · ETA <b><%= dd(d.eta) %></b> · franchise <%= d.franchise_jours || franchise %> j</span>
+    </header>
+    <div class="cd-body">
+      <div class="ctn-cards mb-2">
+        <% d.ctns.filter(c => c.statut !== 'VIDE_RETOURNE').forEach(c => { const r = rang(c.statut); const port = c.statut === 'ARRIVE_PORT'; %>
+          <div class="ctn-card <%= port ? 'port' : '' %>">
+            <div class="cc-top"><span class="cc-num"><%= c.numero %></span><% if (c.type) { %><small class="text-muted"><%= c.type %></small><% } %>
+              <span class="rb rb-<%= c.rebours.niveau %> ms-auto" title="<%= c.rebours.detail || '' %>"><i class="bi bi-alarm"></i><%= c.rebours.texte %></span></div>
+            <div class="ctn-steps <%= port ? 'port' : '' %>"><% STATUTS_CTN.forEach((s, i) => { %><div class="cs <%= i < r ? 'done' : i === r && c.statut ? 'now' : '' %>"><i class="bi <%= s.icon %>"></i><span><%= s.court %></span></div><% }) %></div>
+            <div class="d-flex justify-content-between gap-2 flex-wrap"><span class="cc-pos"><i class="bi bi-pin-map me-1"></i><%= c.position || statutLabel(c.statut) %></span>
+              <span class="ctn-pointe <%= c.pointe ? '' : 'no' %>"><%= c.pointe ? '✓ pointé aujourd\'hui' : (c.maj_at ? 'dernier pointage ' + dd(c.maj_at) : 'jamais pointé') %></span></div>
+          </div>
+        <% }) %>
+      </div>
+      <% if (canPointer) { const actifs = d.ctns.filter(c => c.statut !== 'VIDE_RETOURNE'); const next = STATUTS_CTN[Math.min(STATUTS_CTN.length - 1, Math.min(...actifs.map(c => rang(c.statut))) + 1)].key; %>
+        <details class="early-box mb-0" <%= d.aPointer && d.urgent ? 'open' : '' %>>
+          <summary><i class="bi bi-crosshair text-success"></i>Pointer <%= actifs.length > 1 ? 'ces conteneurs' : 'ce conteneur' %><i class="bi bi-chevron-down"></i></summary>
+          <div class="eb-body">
+            <form method="POST" action="/dossiers/<%= d.id %>/conteneurs/pointer" enctype="multipart/form-data" data-offline="Pointage <%= d.numero %>" data-offline-stamp>
+              <div class="d-flex flex-wrap gap-2 mb-2"><% actifs.forEach(c => { %><label class="form-check form-check-inline m-0 border rounded-pill px-3 py-1 small"><input class="form-check-input" type="checkbox" name="ctn" value="<%= c.id %>" checked> <span class="font-monospace"><%= c.numero %></span></label><% }) %></div>
+              <div class="st-pick mb-2"><% STATUTS_CTN.forEach(s => { %><label><input type="radio" name="statut" value="<%= s.key %>" required <%= s.key === next ? 'checked' : '' %>><span><i class="bi <%= s.icon %>"></i><%= s.label %></span></label><% }) %></div>
+              <div class="row g-2">
+                <div class="col-md-5"><input name="position" class="form-control form-control-sm" placeholder="Où est-il ? (quai, parc, route…)"></div>
+                <div class="col-6 col-md-2"><input type="date" name="date" class="form-control form-control-sm" value="<%= iso(new Date()) %>" title="Date du constat"></div>
+                <div class="col-6 col-md-2"><input type="date" name="eta" class="form-control form-control-sm" title="Nouvelle date d'arrivée prévue (si elle change)" placeholder="Nouvelle ETA"></div>
+                <div class="col-md-3"><input type="file" name="photo" class="form-control form-control-sm" accept="image/*" capture="environment"></div>
+                <div class="col-md-9"><input name="note" class="form-control form-control-sm" placeholder="Remarque (facultatif)"></div>
+                <div class="col-md-3 d-grid"><button class="btn btn-success btn-sm"><i class="bi bi-check2-circle me-1"></i>Enregistrer</button></div>
+              </div>
+            </form>
+          </div>
+        </details>
+      <% } %>
+    </div>
+  </section>
+<% }) %>
+<%- include('../partials/footer') %>

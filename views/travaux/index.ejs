@@ -1,0 +1,52 @@
+<%- include('../partials/header') %>
+<%
+  const cur = TRAVAUX.find(t => t.cle === cle);
+  const qs = (o) => { const p = Object.assign({ service: cle || 'tous', tout: tout ? '1' : '' }, o); return '?' + Object.keys(p).filter(k => p[k]).map(k => k + '=' + encodeURIComponent(p[k])).join('&'); };
+%>
+<div class="page-head">
+  <span class="ph-ico"><i class="bi bi-people-fill"></i></span>
+  <div class="flex-grow-1">
+    <h1>Travail des services</h1>
+    <p class="mb-0">Dès qu'un dossier est ouvert, chaque service peut commencer sa part. <%= cur ? 'Voici les dossiers où « ' + cur.label + ' » reste à faire.' : 'Vue de tous les services.' %> Les dossiers urgents (conteneur au port) sont en tête.</p>
+  </div>
+</div>
+
+<div class="cp-src mb-3">
+  <% TRAVAUX.forEach(t => { %><a class="<%= cle === t.cle ? 'on' : '' %>" href="<%= qs({ service: t.cle }) %>"><i class="bi <%= t.icon %>"></i><%= t.label %><%= mesCles.includes(t.cle) ? ' (moi)' : '' %></a><% }) %>
+  <a class="<%= !cle ? 'on' : '' %>" href="<%= qs({ service: 'tous' }) %>"><i class="bi bi-grid"></i>Tous les services</a>
+  <% if (cle) { %><a href="<%= qs({ tout: tout ? '' : '1' }) %>"><i class="bi bi-<%= tout ? 'eye-slash' : 'eye' %>"></i><%= tout ? 'Masquer ce qui est fait' : 'Voir aussi ce qui est fait' %></a><% } %>
+</div>
+
+<% if (!rows.length) { %>
+  <div class="empty-state py-5"><div class="es-ico"><i class="bi bi-check2-all"></i></div><b>Rien à faire ici</b><div class="small text-muted">Tous les dossiers ouverts ont leur part « <%= cur ? cur.label : '' %> » terminée.</div></div>
+<% } else { %>
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Dossier</th><th>Étape</th><th>Services (<%= TRAVAUX.length %>)</th><% if (cur) { %><th><%= cur.label %></th><th></th><% } %></tr></thead>
+        <tbody>
+          <% rows.forEach(d => { const st = stepOf(d.pipeline_status); const m = d.mien; const e = m ? ETATS_TRAVAIL[m.etat] : null; %>
+            <tr>
+              <td><a href="/dossiers/<%= d.id %>#travaux" class="fw-semibold"><%= dossierTitle(d) %></a><% if (d.urgent) { %> <span class="chip-urgent"><i class="bi bi-lightning-charge-fill"></i>URGENT</span><% } %>
+                <small class="d-block text-muted"><%= d.numero_ordre ? 'N° ' + d.numero_ordre + ' · ' : '' %>BL <%= d.bl || '—' %></small></td>
+              <td><span class="stage-pill step-c-<%= st.n %>"><%= st.label %></span></td>
+              <td><span class="tv-dots" title="<%= d.faits %>/<%= TRAVAUX.length %> terminés"><% TRAVAUX.forEach(t => { const x = d.t(t.cle); %><i class="<%= x && x.etat === 'FAIT' ? 'd' : x && x.etat === 'EN_COURS' ? 'c' : '' %>" title="<%= t.label %> : <%= x ? ETATS_TRAVAIL[x.etat].label : 'À faire' %>"></i><% }) %></span>
+                <small class="ms-1 text-muted"><%= d.faits %>/<%= TRAVAUX.length %></small></td>
+              <% if (cur) { %>
+                <td><span class="tv-item <%= e ? e.cls : 'tv-todo' %>" style="display:inline-flex;padding:0;border:0;background:none"><span class="tv-state"><%= e ? e.label : 'À faire' %></span></span></td>
+                <td class="text-end">
+                  <% if (peutMarquer(user.role, cle) && (!m || m.etat !== 'FAIT')) { %>
+                    <form method="POST" action="/dossiers/<%= d.id %>/travaux/<%= cle %>" class="d-inline"><input type="hidden" name="retour" value="travaux"><input type="hidden" name="etat" value="<%= m && m.etat === 'EN_COURS' ? 'FAIT' : 'EN_COURS' %>">
+                      <button class="btn btn-sm <%= m && m.etat === 'EN_COURS' ? 'btn-success' : 'btn-outline-warning' %> rounded-pill"><%= m && m.etat === 'EN_COURS' ? 'Terminé' : 'Je commence' %></button></form>
+                  <% } %>
+                  <a class="btn btn-sm btn-light rounded-pill" href="/dossiers/<%= d.id %><%= cur.ancre %>">Ouvrir</a>
+                </td>
+              <% } %>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+<%- include('../partials/footer') %>

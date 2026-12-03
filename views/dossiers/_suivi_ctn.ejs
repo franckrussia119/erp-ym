@@ -1,0 +1,100 @@
+<%
+  // Suivi des conteneurs : ETA, position, compte à rebours de la franchise, urgence (lib/conteneurs.ts)
+  const _cs = typeof ctnSuivi !== 'undefined' ? ctnSuivi : [];
+  const _locked = dossier.pipeline_status === 'ARCHIVE';
+  const _iso = (d) => d ? new Date(d).toISOString().slice(0, 10) : '';
+  const _dd = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  const _rang = (k) => Math.max(0, STATUTS_CTN.findIndex(s => s.key === (k || 'EN_MER')));
+  const _actifs = _cs.filter(c => c.statut !== 'VIDE_RETOURNE');
+%>
+<div id="suivi-conteneurs" class="mt-3 pt-3 border-top">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <b class="small text-uppercase text-muted" style="letter-spacing:.04em"><i class="bi bi-geo-alt me-1"></i>Arrivée et suivi</b>
+    <span class="small"><i class="bi bi-water me-1 text-muted"></i><%= dossier.navire || 'Navire non précisé' %></span>
+    <span class="small"><i class="bi bi-calendar-event me-1 text-muted"></i>ETA <b><%= _dd(dossier.eta) %></b></span>
+    <span class="small"><i class="bi bi-hourglass me-1 text-muted"></i>Franchise <b><%= franchise %> j</b><%= dossier.franchise_jours ? '' : ' (société)' %></span>
+    <% if (canSuivi && !_locked) { %><button class="btn btn-light btn-sm ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#etaEdit"><i class="bi bi-pencil me-1"></i>Arrivée prévue</button><% } %>
+  </div>
+  <% if (canSuivi && !_locked) { %>
+    <form class="collapse row g-2 mb-3" id="etaEdit" method="POST" action="/dossiers/<%= dossier.id %>/arrivee">
+      <div class="col-sm-5"><label class="form-label small">Navire</label><input name="navire" class="form-control form-control-sm" value="<%= dossier.navire || '' %>"></div>
+      <div class="col-sm-4"><label class="form-label small">Arrivée prévue (ETA)</label><input type="date" name="eta" class="form-control form-control-sm" value="<%= _iso(dossier.eta) %>"></div>
+      <div class="col-sm-3"><label class="form-label small">Franchise (jours)</label><input type="number" min="1" max="90" name="franchise_jours" class="form-control form-control-sm" value="<%= dossier.franchise_jours || '' %>" placeholder="<%= franchise %>"></div>
+      <div class="col-sm-9"><label class="form-label small">Pourquoi la date change (facultatif)</label><input name="motif_eta" class="form-control form-control-sm" maxlength="300" placeholder="Retard du navire, escale, nouvel avis d'arrivée…"></div>
+      <div class="col-sm-3 d-flex align-items-end"><button class="btn btn-primary btn-sm w-100">Enregistrer</button></div>
+      <p class="small text-muted mb-0 col-12">Chaque changement de date est gardé dans l'historique et les services sont prévenus.</p>
+    </form>
+  <% } %>
+
+  <% const _eh = typeof etaHistorique !== 'undefined' ? etaHistorique : []; if (_eh.length) { %>
+    <details class="small mb-2"><summary class="text-muted"><i class="bi bi-calendar2-week me-1"></i>Date d'arrivée modifiée <%= _eh.length %> fois</summary>
+      <ul class="list-unstyled mt-1 mb-0">
+        <% _eh.forEach(h => { const fd = (x) => x ? new Date(x).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : 'non précisée'; %>
+          <li class="py-1 border-bottom"><b><%= fd(h.ancienne) %> → <%= fd(h.nouvelle) %></b> · <%= h.par %>, le <%= new Date(h.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) %><%= h.motif ? ' · ' + h.motif : '' %></li>
+        <% }) %>
+      </ul>
+    </details>
+  <% } %>
+  <% if (!_cs.length) { %>
+    <div class="small text-muted">Ajoutez les conteneurs ci-dessus pour suivre leur position et la franchise.</div>
+  <% } else { %>
+    <div class="ctn-cards mb-3">
+      <% _cs.forEach(c => { const r = _rang(c.statut); const port = c.statut === 'ARRIVE_PORT'; %>
+        <div class="ctn-card <%= port ? 'port' : '' %>">
+          <div class="cc-top">
+            <span class="cc-num"><%= c.numero %></span><% if (c.type) { %><small class="text-muted"><%= c.type %></small><% } %>
+            <span class="rb rb-<%= c.rebours.niveau %> ms-auto" title="<%= c.rebours.detail || '' %>"><i class="bi bi-alarm"></i><%= c.rebours.texte %></span>
+          </div>
+          <div class="ctn-steps <%= port ? 'port' : '' %>">
+            <% STATUTS_CTN.forEach((s, i) => { %><div class="cs <%= i < r ? 'done' : i === r && c.statut ? 'now' : '' %>"><i class="bi <%= s.icon %>"></i><span><%= s.court %></span></div><% }) %>
+          </div>
+          <div class="d-flex justify-content-between gap-2 flex-wrap">
+            <span class="cc-pos"><i class="bi bi-pin-map me-1"></i><%= c.position || statutLabel(c.statut) %></span>
+            <% if (c.statut !== 'VIDE_RETOURNE') { %><span class="ctn-pointe <%= c.pointe ? '' : 'no' %>"><%= c.pointe ? '✓ pointé aujourd\'hui' : 'à pointer aujourd\'hui' %></span><% } %>
+          </div>
+          <% if (c.rebours.detail) { %><div class="small text-muted mt-1"><%= c.rebours.detail %></div><% } %>
+        </div>
+      <% }) %>
+    </div>
+
+    <% if (canSuivi && !_locked && _actifs.length) { %>
+      <details class="early-box" <%= _actifs.some(c => !c.pointe) ? 'open' : '' %>>
+        <summary><i class="bi bi-crosshair text-success"></i>Pointer la position<i class="bi bi-chevron-down"></i></summary>
+        <div class="eb-body">
+          <form method="POST" action="/dossiers/<%= dossier.id %>/conteneurs/pointer" enctype="multipart/form-data" data-offline="Pointage des conteneurs <%= dossier.numero %>" data-offline-stamp>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+              <% _actifs.forEach(c => { %>
+                <label class="form-check form-check-inline m-0 border rounded-pill px-3 py-1 small"><input class="form-check-input" type="checkbox" name="ctn" value="<%= c.id %>" checked> <span class="font-monospace"><%= c.numero %></span></label>
+              <% }) %>
+            </div>
+            <div class="st-pick mb-2">
+              <% const next = STATUTS_CTN[Math.min(STATUTS_CTN.length - 1, Math.min(..._actifs.map(c => _rang(c.statut))) + 1)].key; %>
+              <% STATUTS_CTN.forEach(s => { %>
+                <label><input type="radio" name="statut" value="<%= s.key %>" required <%= s.key === next ? 'checked' : '' %>><span><i class="bi <%= s.icon %>"></i><%= s.label %></span></label>
+              <% }) %>
+            </div>
+            <div class="row g-2">
+              <div class="col-sm-6"><input name="position" class="form-control form-control-sm" placeholder="Où est-il ? (quai, parc, route de…, chez le client…)"></div>
+              <div class="col-sm-3"><input type="date" name="date" class="form-control form-control-sm" value="<%= _iso(new Date()) %>" title="Date du constat"></div>
+              <div class="col-sm-3"><input type="file" name="photo" class="form-control form-control-sm" accept="image/*" capture="environment" title="Photo (facultatif)"></div>
+              <div class="col-sm-9"><input name="note" class="form-control form-control-sm" placeholder="Remarque (facultatif)"></div>
+              <div class="col-sm-3 d-grid"><button class="btn btn-success btn-sm"><i class="bi bi-check2-circle me-1"></i>Enregistrer</button></div>
+            </div>
+            <div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>« Arrivé au port » fait passer tout le dossier en urgent. Le dossier ne s'archive que quand tout est « Vide retourné ». Sans réseau, le pointage part au retour de la connexion.</div>
+          </form>
+        </div>
+      </details>
+    <% } %>
+
+    <% if (typeof ctnHistorique !== 'undefined' && ctnHistorique.length) { %>
+      <details class="mt-2"><summary class="small fw-semibold text-muted">Historique des pointages (<%= ctnHistorique.length %>)</summary>
+        <ul class="ctn-hist mt-2">
+          <% ctnHistorique.forEach(h => { %>
+            <li><time><%= new Date(h.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) %> <%= new Date(h.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) %></time>
+              <span><b class="font-monospace"><%= h.conteneur ? h.conteneur.numero : '' %></b> · <%= statutLabel(h.statut) %><%= h.position ? ' · ' + h.position : '' %><%= h.note ? ' · « ' + h.note + ' »' : '' %><% if (h.photo) { %> · <a href="/dossiers/<%= dossier.id %>/download/<%= h.photo %>" target="_blank"><i class="bi bi-image"></i> photo</a><% } %> <span class="text-muted">· <%= h.par || '' %></span></span></li>
+          <% }) %>
+        </ul>
+      </details>
+    <% } %>
+  <% } %>
+</div>

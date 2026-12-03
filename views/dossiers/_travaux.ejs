@@ -1,0 +1,51 @@
+<%
+  // Travail des services : tous commencent dès l'ouverture du dossier (lib/travaux.ts)
+  const _tv = typeof travaux !== 'undefined' ? travaux : [];
+  const _faits = _tv.filter(t => t.etat === 'FAIT').length;
+  const _verrou = dossier.pipeline_status === 'ARCHIVE' || user.role === 'lecture';
+  const _hd = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) + ' ' + new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+%>
+<div class="tv-card mb-4 text-start" id="travaux">
+  <div class="tv-head">
+    <span class="sc-ico" style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#ecfdf5;color:#047857"><i class="bi bi-people-fill"></i></span>
+    <div>
+      <h6>Travail des services</h6>
+      <div class="small text-muted">Chaque service avance sa part sans attendre l'étape. Seul le paiement attend la validation CAMCIS.</div>
+    </div>
+    <div class="tv-progress">
+      <div class="tv-bar"><span style="width: <%= _tv.length ? Math.round(_faits * 100 / _tv.length) : 0 %>%"></span></div>
+      <span class="tv-count"><%= _faits %>/<%= _tv.length %> terminés</span>
+    </div>
+  </div>
+  <div class="tv-grid">
+    <% _tv.forEach(t => {
+         const st = ETATS_TRAVAIL[t.etat] || ETATS_TRAVAIL.A_FAIRE;
+         const mine = t.roles.includes(user.role);
+         const can = !_verrou && peutMarquer(user.role, t.cle); %>
+      <div class="tv-item <%= st.cls %> <%= mine ? 'mine' : '' %>">
+        <div class="tv-top">
+          <span class="tv-ico"><i class="bi <%= t.icon %>"></i></span>
+          <span class="tv-name"><%= t.label %><small><%= t.service %> · <%= t.aide %></small></span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="tv-state"><i class="bi <%= st.icon %> me-1"></i><%= st.label %></span>
+          <span class="tv-who text-truncate"><%= t.etat === 'FAIT' ? (t.fait_par || '') + ' · ' + _hd(t.fait_at) : t.etat === 'EN_COURS' ? (t.debut_par || '') + ' · ' + _hd(t.debut_at) : '' %></span>
+        </div>
+        <% if (t.note) { %><div class="tv-who fst-italic">« <%= t.note %> »</div><% } %>
+        <% if (can) { %>
+          <div class="tv-acts">
+            <% if (t.etat === 'A_FAIRE') { %>
+              <form method="POST" action="/dossiers/<%= dossier.id %>/travaux/<%= t.cle %>"><input type="hidden" name="etat" value="EN_COURS"><button class="btn btn-outline-warning">Je commence</button></form>
+            <% } %>
+            <% if (t.etat !== 'FAIT') { %>
+              <form method="POST" action="/dossiers/<%= dossier.id %>/travaux/<%= t.cle %>"><input type="hidden" name="etat" value="FAIT"><button class="btn btn-success"><i class="bi bi-check2 me-1"></i>Terminé</button></form>
+            <% } else { %>
+              <form method="POST" action="/dossiers/<%= dossier.id %>/travaux/<%= t.cle %>" onsubmit="return confirm('Rouvrir ce travail ?')"><input type="hidden" name="etat" value="EN_COURS"><button class="btn btn-light">Rouvrir</button></form>
+            <% } %>
+            <a class="btn btn-link text-decoration-none" href="<%= t.ancre %>">Ouvrir</a>
+          </div>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+</div>

@@ -1,0 +1,73 @@
+<%- include('../partials/header') %>
+<%
+  const d = (x) => new Date(x).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const [an, mo] = mois.split('-').map(Number);
+  const prev = new Date(an, mo - 2, 1), next = new Date(an, mo, 1);
+  const ym = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0');
+  const moisLabel = new Date(an, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+%>
+<div class="page-head">
+  <span class="ph-ico" style="background:#e0f2fe;color:#0369a1"><i class="bi bi-bank2"></i></span>
+  <div class="flex-grow-1">
+    <h1><%= b.nom %></h1>
+    <p class="mb-0">Compte comptable <b class="font-monospace"><%= b.compte_code || '—' %></b><%= b.numero_compte ? ' · N° ' + b.numero_compte : '' %><%= b.agence ? ' · ' + b.agence : '' %> · solde <b><%= f(b.solde) %> F</b></p>
+  </div>
+  <div class="ph-actions">
+    <a class="btn btn-light btn-sm" href="/banques"><i class="bi bi-arrow-left me-1"></i>Banques</a>
+    <a class="btn btn-light btn-sm" href="/banques/<%= b.id %>?mois=<%= mois %>&format=csv"><i class="bi bi-download me-1"></i>Export du mois</a>
+    <% if (can.saisie) { %><a class="btn btn-primary btn-sm" href="/banques?op=PAIEMENT#operation"><i class="bi bi-plus-lg me-1"></i>Opération</a><% } %>
+  </div>
+</div>
+
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <a class="btn btn-light btn-sm" href="?mois=<%= ym(prev) %>"><i class="bi bi-chevron-left"></i></a>
+  <b class="text-capitalize"><%= moisLabel %></b>
+  <a class="btn btn-light btn-sm" href="?mois=<%= ym(next) %>"><i class="bi bi-chevron-right"></i></a>
+</div>
+
+<div class="cp-kpis">
+  <div><small>Solde au début du mois</small><b><%= f(ouverture) %> F</b></div>
+  <div><small>Entrées</small><b class="text-success">+<%= f(lignes.filter(l => l.cumul != null && l.sens === 'ENTREE').reduce((t, l) => t + l.montant, 0)) %> F</b></div>
+  <div><small>Sorties</small><b class="text-danger">−<%= f(lignes.filter(l => l.cumul != null && l.sens === 'SORTIE').reduce((t, l) => t + l.montant, 0)) %> F</b></div>
+  <div><small>Solde en fin de mois</small><b><%= f(cloture) %> F</b> <span class="small text-muted"><%= lignes.filter(l => l.releve_ref).length %>/<%= lignes.filter(l => l.etat === 'VALIDE').length %> rapprochées</span></div>
+</div>
+
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0 small">
+  <thead><tr><th>Date</th><th>N°</th><th>Opération</th><th class="text-end">Entrée</th><th class="text-end">Sortie</th><th class="text-end">Solde</th><th>Relevé</th></tr></thead>
+  <tbody>
+    <tr class="table-light"><td colspan="5"><i>Solde au début du mois<%= b.solde_date && b.solde_date >= new Date(an, mo - 1, 1) ? ' (solde d\'ouverture du ' + d(b.solde_date) + ')' : '' %></i></td><td class="text-end fw-semibold"><%= f(ouverture) %></td><td></td></tr>
+    <% if (!lignes.length) { %><tr><td colspan="7" class="text-center text-muted py-4">Aucune opération ce mois.</td></tr><% } %>
+    <% lignes.forEach(l => { const off = l.etat !== 'VALIDE'; %>
+      <tr id="m<%= l.id %>" class="<%= off ? 'text-muted' : '' %>">
+        <td class="text-nowrap"><%= d(l.date) %></td>
+        <td class="font-monospace text-nowrap"><%= l.numero %></td>
+        <td><b><%= (NATURES[l.nature] || {}).label || l.nature %></b> · <%= l.libelle %><%= l.reference ? ' · n° ' + l.reference : '' %><%= l.tiers ? ' · ' + l.tiers : '' %>
+          <% if (off) { %> <span class="badge text-bg-light"><%= ETATS_BQ[l.etat] %></span><% } %>
+          <% if (l.etat === 'VALIDE' && !l.ecrit) { %> <span class="badge text-bg-warning" title="Mois clôturé : à passer à la main">sans écriture</span><% } %>
+          <% if (l.piece) { %> <a href="<%= l.piece %>" target="_blank"><i class="bi bi-paperclip"></i></a><% } %>
+          <% if (l.document_id) { %> <a href="/facturation/<%= l.document_id %>">facture</a><% } %><% if (l.dossier_id) { %> · <a href="/dossiers/<%= l.dossier_id %>">dossier</a><% } %></td>
+        <td class="text-end text-success fw-semibold"><%= l.sens === 'ENTREE' ? f(l.montant) : '' %></td>
+        <td class="text-end text-danger fw-semibold"><%= l.sens === 'SORTIE' ? f(l.montant) : '' %></td>
+        <td class="text-end"><%= l.cumul != null ? f(l.cumul) : '' %></td>
+        <td style="min-width:130px"><% if (l.etat === 'VALIDE') { %>
+          <% if (can.saisie) { %><form method="POST" action="/banques/mvt/<%= l.id %>/releve" class="d-flex gap-1"><input name="releve_ref" class="form-control form-control-sm" value="<%= l.releve_ref || '' %>" placeholder="ligne du relevé"><button class="btn btn-sm <%= l.releve_ref ? 'btn-success' : 'btn-light' %>"><i class="bi bi-check2"></i></button></form>
+          <% } else { %><%= l.releve_ref || '—' %><% } %>
+        <% } %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table></div></div>
+
+<% if (can.reglage) { %>
+<div class="card mt-4"><div class="card-header"><i class="bi bi-sliders me-2"></i>Réglages de la banque</div><div class="card-body">
+  <form method="POST" action="/banques/<%= b.id %>/reglage" class="row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label small fw-semibold">Solde d'ouverture (relevé)</label><input name="solde_initial" class="form-control" inputmode="numeric" value="<%= Math.round(b.solde_initial || 0) %>"></div>
+    <div class="col-md-3"><label class="form-label small fw-semibold">À la date du</label><input type="date" name="solde_date" class="form-control" value="<%= b.solde_date ? new Date(b.solde_date).toISOString().slice(0,10) : '' %>"></div>
+    <div class="col-md-2"><label class="form-label small fw-semibold">Compte comptable</label><input name="compte_code" class="form-control font-monospace" value="<%= b.compte_code || '' %>" inputmode="numeric"></div>
+    <div class="col-md-2"><label class="form-label small fw-semibold">N° de compte</label><input name="numero_compte" class="form-control" value="<%= b.numero_compte || '' %>"></div>
+    <div class="col-md-2 d-grid"><button class="btn btn-primary">Enregistrer</button></div>
+    <p class="small text-muted mb-0 col-12">Le solde d'ouverture est celui du relevé à cette date : seules les opérations à partir de cette date comptent dans le solde. Le compte comptable est celui du plan de votre comptable (classe 52).</p>
+  </form>
+</div></div>
+<% } %>
+<%- include('../partials/footer') %>
